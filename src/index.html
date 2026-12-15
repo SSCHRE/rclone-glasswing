@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Glasswing</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <svg xmlns="http://www.w3.org/2000/svg" class="hidden" aria-hidden="true">
+      <defs>
+        <symbol id="i-jobs" viewBox="0 0 24 24"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></symbol>
+        <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+        <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></symbol>
+        <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+        <symbol id="i-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
+        <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></symbol>
+        <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+        <symbol id="i-contrast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 18a6 6 0 0 0 0-12v12z"/></symbol>
+        <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></symbol>
+        <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.17 6.81a2.83 2.83 0 0 0-4-4L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/></symbol>
+        <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></symbol>
+        <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+        <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+        <symbol id="i-swap" viewBox="0 0 24 24"><path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/></symbol>
+        <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4.5v15a.5.5 0 0 0 .77.42l11.5-7.5a.5.5 0 0 0 0-.84L6.77 4.08A.5.5 0 0 0 6 4.5Z" fill="currentColor"/></symbol>
+        <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></symbol>
+        <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></symbol>
+        <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+        <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/></symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></symbol>
+        <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+        <symbol id="i-link" viewBox="0 0 24 24"><path d="M15 7h2a5 5 0 0 1 0 10h-2"/><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M8 12h8"/></symbol>
+        <symbol id="i-cloud-up" viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.5-8.97A6 6 0 0 1 18 8.5a4 4 0 0 1-.5 9.5z"/><path d="M12 11v5"/><path d="M9.5 13.5 12 11l2.5 2.5"/></symbol>
+        <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+        <symbol id="i-key" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.3-9.3"/><path d="m16 7 3 3"/><path d="m14 9 2 2"/></symbol>
+        <symbol id="i-win-min" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+        <symbol id="i-win-max" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></symbol>
+        <symbol id="i-win-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+      </defs>
+    </svg>
+
+    <div class="ambient-bg" aria-hidden="true"></div>
+
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="sidebar-brand" data-tauri-drag-region>
+          <img class="brand-mark" src="logo.png" alt="" />
+          <div class="brand-text" data-tauri-drag-region>
+            <span class="brand-name">Glasswing</span>
+            <span class="brand-versions">
+              <span id="app-version" class="app-version">v1.0.0</span>
+              <span class="version-separator" aria-hidden="true">·</span>
+              <span id="rclone-version">checking rclone…</span>
+            </span>
+          </div>
+        </div>
+
+        <nav class="nav" aria-label="Workspace">
+          <p class="nav-heading">Workspace</p>
+          <span class="nav-indicator" aria-hidden="true"></span>
+          <button type="button" class="nav-item is-active" data-view="jobs" data-title="Jobs" data-icon="i-jobs">
+            <svg class="icon"><use href="#i-jobs" /></svg>
+            <span>Jobs</span>
+          </button>
+          <button type="button" class="nav-item" data-view="browse" data-title="Browse" data-icon="i-folder">
+            <svg class="icon"><use href="#i-folder" /></svg>
+            <span>Browse</span>
+          </button>
+          <button type="button" class="nav-item" data-view="storage" data-title="Storage" data-icon="i-database">
+            <svg class="icon"><use href="#i-database" /></svg>
+            <span>Storage</span>
+          </button>
+          <button type="button" class="nav-item" data-view="history" data-title="History" data-icon="i-history">
+            <svg class="icon"><use href="#i-history" /></svg>
+            <span>History</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-footer">
+          <button type="button" class="nav-item" data-soon="Bandwidth limits">
+            <svg class="icon"><use href="#i-gauge" /></svg>
+            <span>Full speed</span>
+          </button>
+          <button type="button" class="nav-item" id="manage-remotes">
+            <svg class="icon"><use href="#i-cloud" /></svg>
+            <span>Manage remotes</span>
+          </button>
+          <button type="button" class="nav-item" id="refresh-remotes">
+            <svg class="icon"><use href="#i-refresh" /></svg>
+            <span>Refresh remotes</span>
+          </button>
+          <div class="appearance">
+            <div class="popover hidden" id="appearance-popover" role="dialog" aria-label="Appearance">
+              <div class="popover-row">
+                <span class="popover-label">Text size</span>
+                <div class="stepper" role="group" aria-label="Text size">
+                  <button type="button" class="stepper-btn stepper-btn-sm" id="text-size-down" aria-label="Smaller text" title="Smaller text (Ctrl -)">A</button>
+                  <button type="button" class="stepper-value" id="text-size-value" title="Reset to 100% (Ctrl 0)">100%</button>
+                  <button type="button" class="stepper-btn stepper-btn-lg" id="text-size-up" aria-label="Larger text" title="Larger text (Ctrl +)">A</button>
+                </div>
+              </div>
+            </div>
+            <button type="button" class="nav-item" id="appearance-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="appearance-popover">
+              <svg class="icon"><use href="#i-contrast" /></svg>
+              <span>Appearance</span>
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="main">
+        <header class="titlebar" data-tauri-drag-region>
+          <h1 class="page-title" data-tauri-drag-region>
+            <svg class="icon page-title-icon"><use id="page-title-icon" href="#i-jobs" /></svg>
+            <span id="page-title">Jobs</span>
+          </h1>
+          <div class="window-controls">
+            <button type="button" class="win-btn" id="win-min" aria-label="Minimize">
+              <svg class="icon"><use href="#i-win-min" /></svg>
+            </button>
+            <button type="button" class="win-btn" id="win-max" aria-label="Maximize">
+              <svg class="icon"><use href="#i-win-max" /></svg>
+            </button>
+            <button type="button" class="win-btn win-close" id="win-close" aria-label="Close">
+              <svg class="icon"><use href="#i-win-close" /></svg>
+            </button>
+          </div>
+        </header>
+
+        <main class="layout view" data-view-panel="jobs">
+          <section class="panel panel-form">
+            <div class="form-body">
+              <div class="form-head">
+                <div>
+                  <h2>New job</h2>
+                  <p class="panel-subtitle">Pick what to move and where it goes.</p>
+                </div>
+                <button type="button" class="btn btn-ghost" data-soon="Migrate">
+                  <svg class="icon"><use href="#i-jobs" /></svg>
+                  Migrate
+                </button>
+              </div>
+
+              <details class="saved-jobs" id="saved-jobs">
+                <summary class="saved-jobs-summary">
+                  <svg class="icon"><use href="#i-bookmark" /></svg>
+                  <span class="saved-jobs-label">Saved jobs</span>
+                  <span class="pill" id="saved-jobs-count">0</span>
+                  <svg class="icon icon-sm saved-jobs-chevron"><use href="#i-chevron-right" /></svg>
+                </summary>
+                <div class="saved-jobs-body">
+                  <ul class="saved-jobs-list" id="saved-jobs-list" aria-label="Saved jobs"></ul>
+                  <p class="saved-jobs-empty" id="saved-jobs-empty">Nothing saved yet. Fill in the job below and save it so you can run it again in two clicks.</p>
+                  <form class="saved-jobs-save" id="saved-jobs-save">
+                    <input type="text" id="saved-job-name" maxlength="80" placeholder="Name (optional)" aria-label="Name for the current job" autocomplete="off" spellcheck="false" />
+                    <button type="submit" class="btn btn-ghost" id="save-job">
+                      <svg class="icon icon-sm"><use href="#i-plus" /></svg>
+                      <span>Save current</span>
+                    </button>
+                  </form>
+                </div>
+              </details>
+
+              <div class="form-section">
+                <span class="field-label" id="operation-label">Operation</span>
+                <div class="segmented" id="operation" role="radiogroup" aria-labelledby="operation-label">
+                  <span class="segment-thumb" aria-hidden="true"></span>
+                  <button type="button" role="radio" class="segment is-active" data-op="copy" aria-checked="true">Copy</button>
+                  <button type="button" role="radio" class="segment" data-op="sync" aria-checked="false">Sync</button>
+                  <button type="button" role="radio" class="segment" data-op="move" aria-checked="false">Move</button>
+                  <button type="button" role="radio" class="segment" data-op="bisync" aria-checked="false">Bisync</button>
+                </div>
+                <p class="hint" id="operation-hint">Copy adds or updates files in the destination.</p>
+              </div>
+
+              <div class="route-card">
+                <label class="route-row">
+                  <span class="route-label"><span class="dot dot-from" aria-hidden="true"></span>From</span>
+                  <span class="input-row">
+                    <input id="source" type="text" placeholder="remote:folder or C:\path\to\folder" spellcheck="false" />
+                    <button type="button" class="btn btn-ghost" data-target="source">Browse</button>
+                  </span>
+                </label>
+
+                <div class="route-divider">
+                  <button type="button" class="swap-btn" id="swap-paths" aria-label="Swap source and destination">
+                    <svg class="icon icon-sm"><use href="#i-swap" /></svg>
+                  </button>
+                </div>
+
+                <label class="route-row">
+                  <span class="route-label"><span class="dot dot-to" aria-hidden="true"></span>To</span>
+                  <span class="input-row">
+                    <input id="destination" type="text" placeholder="remote:folder or C:\path\to\folder" spellcheck="false" />
+                    <button type="button" class="btn btn-ghost" data-target="destination">Browse</button>
+                  </span>
+                </label>
+              </div>
+
+              <details class="collapsible" open>
+                <summary>
+                  Quick insert remote
+                  <svg class="icon icon-sm chevron"><use href="#i-chevron-right" /></svg>
+                </summary>
+                <div class="collapsible-body">
+                  <div class="remote-fields">
+                    <select id="remote-picker" aria-label="Remote">
+                      <option value="">Select a configured remote…</option>
+                    </select>
+                    <input id="remote-path" type="text" aria-label="Path inside the remote" placeholder="optional/path" spellcheck="false" />
+                  </div>
+                  <div class="remote-actions">
+                    <button id="insert-remote-source" type="button" class="btn btn-ghost">To source</button>
+                    <button id="insert-remote-dest" type="button" class="btn btn-ghost">To destination</button>
+                  </div>
+                </div>
+              </details>
+
+              <details class="collapsible">
+                <summary>
+                  Extra rclone flags
+                  <svg class="icon icon-sm chevron"><use href="#i-chevron-right" /></svg>
+                </summary>
+                <div class="collapsible-body">
+                  <input id="extra-flags" type="text" aria-label="Extra rclone flags" placeholder="--transfers 8 --exclude &quot;*.tmp&quot;" spellcheck="false" />
+                  <p class="field-help">Added to the rclone command as-is. Quote values that contain spaces.</p>
+                </div>
+              </details>
+
+              <div class="toggles">
+                <label class="toggle-row">
+                  <span>
+                    <span class="toggle-title">Dry run</span>
+                    <span class="toggle-help">no changes are made</span>
+                  </span>
+                  <input id="dry-run" type="checkbox" class="switch" />
+                </label>
+                <label class="toggle-row">
+                  <span>
+                    <span class="toggle-title">Delete excluded files</span>
+                    <span class="toggle-help">sync only</span>
+                  </span>
+                  <input id="delete-excluded" type="checkbox" class="switch" />
+                </label>
+              </div>
+            </div>
+
+            <div class="form-footer">
+              <p id="status" class="status"></p>
+              <div class="actions">
+                <button id="run-job" type="button" class="btn btn-run">
+                  <svg class="icon icon-sm"><use href="#i-play" /></svg>
+                  Run job
+                </button>
+                <button id="stop-job" type="button" class="btn btn-stop" disabled>
+                  <svg class="icon icon-xs"><use href="#i-stop" /></svg>
+                  Stop
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel output-panel">
+            <div class="output-header">
+              <h2>Live progress</h2>
+              <div class="output-actions">
+                <button id="clear-log" type="button" class="btn btn-ghost btn-icon" aria-label="Clear" title="Clear">
+                  <svg class="icon icon-sm"><use href="#i-trash" /></svg>
+                </button>
+                <button id="toggle-raw-log" type="button" class="btn btn-ghost">
+                  <svg class="icon icon-sm"><use href="#i-terminal" /></svg>
+                  <span class="toggle-raw-log-label">Show raw log</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="output-body">
+              <div id="job-idle" class="idle-state">
+                <div class="idle-art" aria-hidden="true">
+                  <svg class="idle-arc" viewBox="0 0 240 90">
+                    <defs>
+                      <linearGradient id="arc-grad" x1="0" x2="1">
+                        <stop offset="0" stop-color="#8b9cff" />
+                        <stop offset="1" stop-color="#5ee0e6" />
+                      </linearGradient>
+                    </defs>
+                    <path id="idle-arc-path" d="M30 82 Q120 -20 210 82" fill="none" stroke="url(#arc-grad)" stroke-width="2.5" stroke-dasharray="1 7" stroke-linecap="round" />
+                    <circle r="5" fill="#ffffff" class="idle-arc-dot" />
+                  </svg>
+                  <span class="idle-node idle-node-from"><svg class="icon"><use href="#i-folder" /></svg></span>
+                  <span class="idle-node idle-node-to"><svg class="icon"><use href="#i-cloud" /></svg></span>
+                </div>
+                <p class="idle-title">Nothing running yet</p>
+                <p class="idle-text">Pick a source and a destination, then hit Run job.<br />Progress, speed and activity show up here live.</p>
+              </div>
+
+              <div id="job-dashboard" class="job-dashboard hidden">
+                <div class="job-hero">
+                  <div class="job-banner" id="job-banner">
+                    <div class="job-banner-main">
+                      <div class="job-banner-text">
+                        <p class="job-title" id="job-title">Copy job</p>
+                        <p class="job-paths" id="job-paths"></p>
+                      </div>
+                      <span class="job-badge" id="job-badge">Running</span>
+                    </div>
+                  </div>
+
+                  <div class="progress-section" id="progress-section">
+                    <div class="progress-meta">
+                      <span class="progress-percent" id="progress-percent">0<span class="progress-percent-unit">%</span></span>
+                      <div class="progress-side">
+                        <span class="progress-eta" id="progress-eta">ETA —</span>
+                        <span class="progress-detail" id="progress-detail">Waiting for stats…</span>
+                      </div>
+                    </div>
+                    <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Job progress">
+                      <div class="progress-fill" id="progress-fill"></div>
+                      <div class="progress-shimmer" aria-hidden="true">
+                        <div class="progress-shimmer-beam"></div>
+                      </div>
+                    </div>
+                    <p class="job-message" id="job-message"></p>
+                  </div>
+                </div>
+
+                <div class="stat-grid">
+                  <div class="stat-card stat-card-speed">
+                    <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 14 4-4" /><path d="M3.34 19a10 10 0 1 1 17.32 0" /></svg></span>
+                    <span class="stat-label">Speed</span>
+                    <span class="stat-value" id="stat-speed">—</span>
+                  </div>
+                  <div class="stat-card stat-card-transferred">
+                    <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 20h14" /></svg></span>
+                    <span class="stat-label">Transferred</span>
+                    <span class="stat-value" id="stat-transferred">—</span>
+                  </div>
+                  <div class="stat-card stat-card-checks">
+                    <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 6 7 17l-5-5" /><path d="m22 10-7.5 7.5L13 16" /></svg></span>
+                    <span class="stat-label">Checks</span>
+                    <span class="stat-value" id="stat-checks">—</span>
+                  </div>
+                  <div class="stat-card stat-card-errors">
+                    <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" /><path d="M12 9v4" /><path d="M12 17h.01" /></svg></span>
+                    <span class="stat-label">Errors</span>
+                    <span class="stat-value" id="stat-errors">0</span>
+                  </div>
+                </div>
+
+                <section class="speed-section" id="speed-section" aria-label="Transfer speed"></section>
+
+                <details class="activity-section" open>
+                  <summary class="activity-summary">
+                    <span class="activity-heading">Activity</span>
+                    <span class="activity-count" id="activity-count">0 events</span>
+                    <svg class="icon icon-sm activity-chevron"><use href="#i-chevron-right" /></svg>
+                  </summary>
+                  <div id="activity-feed" class="activity-feed" aria-live="polite"></div>
+                </details>
+              </div>
+
+              <pre id="raw-log" class="raw-log hidden" aria-hidden="true"></pre>
+            </div>
+          </section>
+        </main>
+
+        <main class="view view-history hidden" data-view-panel="history" id="history-view">
+          <section class="panel history-panel">
+            <div class="history-header">
+              <div class="history-heading">
+                <h2>Run history</h2>
+                <p id="run-history-summary" class="history-summary"></p>
+              </div>
+              <div class="history-header-actions">
+                <label class="history-filter">
+                  <span>Job</span>
+                  <select id="run-history-job">
+                    <option value="">All jobs</option>
+                  </select>
+                </label>
+                <label class="history-filter">
+                  <span>Show</span>
+                  <select id="run-history-filter">
+                    <option value="all">All runs</option>
+                    <option value="failed">Failed only</option>
+                    <option value="cancelled">Cancelled only</option>
+                    <option value="dry-run">Dry runs only</option>
+                  </select>
+                </label>
+                <button id="run-history-clear" type="button" class="btn btn-ghost history-clear">
+                  <svg class="icon icon-sm"><use href="#i-trash" /></svg>
+                  <span>Clear history</span>
+                </button>
+              </div>
+            </div>
+            <div class="history-scroll">
+              <ul id="run-history-list" class="run-history-list"></ul>
+              <p id="run-history-empty" class="run-history-empty hidden">Nothing here yet. Finished jobs show up here.</p>
+            </div>
+          </section>
+        </main>
+
+        <main class="view view-soon hidden" data-view-panel="soon">
+          <div class="panel soon-panel">
+            <span class="soon-icon"><svg class="icon"><use id="soon-icon" href="#i-folder" /></svg></span>
+            <p class="idle-title"><span id="soon-title">Browse</span> is coming soon</p>
+            <p class="idle-text">This part of Glasswing isn't built yet. Jobs are fully working in the meantime.</p>
+            <button type="button" class="btn btn-ghost" data-go="jobs">
+              <svg class="icon icon-sm"><use href="#i-jobs" /></svg>
+              Back to Jobs
+            </button>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <div id="remote-manager" class="popup-root remote-manager-root hidden" aria-hidden="true">
+      <div class="popup-backdrop" data-rm-close></div>
+      <div class="rm-card" role="dialog" aria-modal="true" aria-labelledby="rm-title">
+        <header class="rm-header">
+          <span class="rm-mark" aria-hidden="true"><svg class="icon"><use href="#i-cloud" /></svg></span>
+          <div class="rm-heading">
+            <h2 id="rm-title">Remotes</h2>
+            <p id="rm-config-path" class="rm-config-path">Locating rclone.conf…</p>
+          </div>
+          <button type="button" class="win-btn rm-close" data-rm-close aria-label="Close remote manager">
+            <svg class="icon"><use href="#i-win-close" /></svg>
+          </button>
+        </header>
+
+        <div class="rm-body">
+          <aside class="rm-sidebar">
+            <div class="rm-toolbar">
+              <button id="rm-add" type="button" class="btn btn-run rm-add-btn">
+                <svg class="icon icon-sm"><use href="#i-plus" /></svg>
+                Add remote
+              </button>
+              <button id="rm-refresh" type="button" class="btn btn-ghost btn-icon" aria-label="Refresh remotes" title="Refresh">
+                <svg class="icon icon-sm"><use href="#i-refresh" /></svg>
+              </button>
+            </div>
+            <button type="button" class="btn btn-ghost rm-vault-btn" data-soon="Private vaults">
+              <svg class="icon icon-sm"><use href="#i-lock" /></svg>
+              New private vault
+            </button>
+            <p class="rm-list-label">Configured</p>
+            <ul id="rm-list" class="rm-list"></ul>
+            <p id="rm-list-empty" class="rm-list-empty hidden">No remotes configured yet.</p>
+          </aside>
+
+          <section class="rm-detail">
+            <div id="rm-panel-empty" class="rm-panel rm-empty">
+              <span class="soon-icon"><svg class="icon"><use href="#i-cloud-up" /></svg></span>
+              <p class="idle-title">Select a remote</p>
+              <p class="idle-text">Pick a remote from the list to view its settings, or add a new one.</p>
+            </div>
+
+            <div id="rm-panel-detail" class="rm-panel rm-panel-detail hidden">
+              <div class="rm-detail-head">
+                <span id="rm-detail-avatar" class="rm-avatar rm-avatar-lg" aria-hidden="true"></span>
+                <div class="rm-detail-titles">
+                  <h3 id="rm-detail-name">Remote</h3>
+                  <span id="rm-detail-type" class="rm-type-badge"></span>
+                </div>
+                <div class="rm-detail-actions">
+                  <button id="rm-reconnect" type="button" class="btn btn-ghost hidden">
+                    <svg class="icon icon-sm"><use href="#i-link" /></svg>
+                    Reconnect
+                  </button>
+                  <button id="rm-delete" type="button" class="btn btn-stop rm-delete-btn">
+                    <svg class="icon icon-sm"><use href="#i-trash" /></svg>
+                    Delete
+                  </button>
+                </div>
+              </div>
+              <div id="rm-confirm" class="rm-confirm hidden" role="alert">
+                <span id="rm-confirm-text">Delete this remote? This can't be undone.</span>
+                <button id="rm-confirm-cancel" type="button" class="btn btn-ghost">Cancel</button>
+                <button id="rm-confirm-delete" type="button" class="btn btn-danger-solid">Delete</button>
+              </div>
+              <p id="rm-detail-message" class="rm-message hidden" role="status"></p>
+              <p class="rm-section-label">Settings <span class="rm-section-hint">secrets are redacted</span></p>
+              <pre id="rm-detail-config" class="rm-config"></pre>
+            </div>
+
+            <div id="rm-panel-add" class="rm-panel rm-panel-add hidden">
+              <div>
+                <h3 class="rm-add-title">Add remote</h3>
+                <p class="panel-subtitle">Give it a name, pick a provider and fill in what it asks for.</p>
+              </div>
+              <label class="rm-field">
+                <span class="field-label">Remote name</span>
+                <input id="rm-create-name" type="text" placeholder="e.g. mydrive" autocomplete="off" spellcheck="false" />
+              </label>
+              <div class="rm-field">
+                <span class="field-label" id="rm-provider-label">Provider</span>
+                <div class="rm-provider-picker">
+                  <span class="rm-search">
+                    <svg class="icon icon-sm"><use href="#i-search" /></svg>
+                    <input id="rm-provider-search" type="text" placeholder="Search providers…" autocomplete="off" spellcheck="false" aria-label="Search providers" />
+                  </span>
+                  <select id="rm-provider-select" size="7" aria-labelledby="rm-provider-label"></select>
+                </div>
+                <p id="rm-provider-description" class="field-help"></p>
+              </div>
+              <div id="rm-provider-form" class="rm-provider-form"></div>
+              <label class="toggle-row rm-advanced-toggle">
+                <span class="toggle-title">Show advanced options</span>
+                <input id="rm-show-advanced" type="checkbox" class="switch" />
+              </label>
+              <p id="rm-create-error" class="rm-message is-error hidden" role="alert"></p>
+              <div class="rm-add-actions">
+                <button id="rm-authorize" type="button" class="btn btn-ghost hidden">
+                  <svg class="icon icon-sm"><use href="#i-key" /></svg>
+                  Authorize in browser
+                </button>
+                <span class="rm-spacer"></span>
+                <button id="rm-create-cancel" type="button" class="btn btn-ghost">Cancel</button>
+                <button id="rm-create-submit" type="button" class="btn btn-run rm-create-btn">Create remote</button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <footer class="rm-footer">
+          <button id="rm-open-wizard" type="button" class="btn btn-ghost">
+            <svg class="icon icon-sm"><use href="#i-terminal" /></svg>
+            Open rclone config wizard
+          </button>
+          <button type="button" class="btn btn-ghost rm-footer-close" data-rm-close>Close</button>
+        </footer>
+      </div>
+    </div>
+
+    <div id="popup-root" class="popup-root hidden" aria-hidden="true">
+      <div class="popup-backdrop" data-popup-close></div>
+      <div class="popup-card" role="alertdialog" aria-modal="true" aria-labelledby="popup-title" aria-describedby="popup-message">
+        <p id="popup-title" class="popup-title"></p>
+        <p id="popup-message" class="popup-message"></p>
+        <button id="popup-close" type="button" class="btn btn-run">OK</button>
+      </div>
+    </div>
+
+    <div id="run-detail-dialog" class="popup-root hidden" aria-hidden="true">
+      <div class="popup-backdrop" data-run-detail-close></div>
+      <div class="popup-card popup-card-run-detail" role="dialog" aria-modal="true" aria-labelledby="run-detail-title">
+        <div class="run-detail-head">
+          <div class="run-detail-head-text">
+            <p id="run-detail-title" class="popup-title"></p>
+            <p id="run-detail-tags" class="run-detail-tags"></p>
+          </div>
+          <div class="run-detail-nav">
+            <button id="run-detail-newer" type="button" class="btn btn-ghost run-detail-icon-btn" aria-label="Newer run" title="Newer run (left arrow)">
+              <svg class="icon icon-sm"><use href="#i-chevron-left" /></svg>
+            </button>
+            <button id="run-detail-older" type="button" class="btn btn-ghost run-detail-icon-btn" aria-label="Older run" title="Older run (right arrow)">
+              <svg class="icon icon-sm"><use href="#i-chevron-right" /></svg>
+            </button>
+            <button id="run-detail-x" type="button" class="btn btn-ghost run-detail-icon-btn" aria-label="Close" title="Close (Esc)">
+              <svg class="icon icon-sm"><use href="#i-win-close" /></svg>
+            </button>
+          </div>
+        </div>
+        <div id="run-detail-body" class="run-detail-body"></div>
+        <div class="run-detail-actions">
+          <button id="run-detail-delete" type="button" class="btn btn-ghost run-detail-delete">
+            <svg class="icon icon-sm"><use href="#i-trash" /></svg>
+            <span>Delete run</span>
+          </button>
+          <span class="run-detail-actions-spacer"></span>
+          <button id="run-detail-copy-log" type="button" class="btn btn-ghost">Copy log</button>
+          <button id="run-detail-load" type="button" class="btn btn-ghost">Load job</button>
+          <button id="run-detail-close" type="button" class="btn btn-run">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="bridge.js"></script>
+    <script src="speed-graph.js"></script>
+    <script src="job-output.js"></script>
+    <script src="remote-manager.js"></script>
+    <script src="run-history.js"></script>
+    <script src="renderer.js"></script>
+  </body>
+</html>

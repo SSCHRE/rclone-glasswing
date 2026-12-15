@@ -1,0 +1,1404 @@
+<!doctype html>
+<html lang="en" data-theme="glass">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Glasswing – Free rclone GUI</title>
+  <meta name="description" content="Glasswing is a free, open-source rclone GUI for Windows. Copy, sync, move and bisync Google Drive, OneDrive, Dropbox, S3 and 70+ other cloud storage providers with a live dashboard, saved jobs and run history, without the command line." />
+  <link rel="icon" type="image/png" href="assets/favicon.png" />
+  <link rel="apple-touch-icon" href="assets/icon.png" />
+  <meta name="theme-color" content="#06070b" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Glasswing – Free rclone GUI" />
+  <meta property="og:description" content="Copy, sync, move and bisync any cloud storage rclone supports, with a live dashboard, saved jobs and run history." />
+  <meta property="og:image" content="assets/social-preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Glasswing",
+    "alternateName": "Glasswing rclone GUI",
+    "description": "A free, open-source desktop GUI for rclone. Copy, sync, move and bisync cloud storage like Google Drive, OneDrive, Dropbox and S3, with saved jobs and run history.",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Windows",
+    "softwareVersion": "1.0.0",
+    "license": "https://opensource.org/licenses/MIT",
+    "isAccessibleForFree": true,
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      { "@type": "Question", "name": "Is Glasswing free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Free and open source under the MIT license." } },
+      { "@type": "Question", "name": "Do I need rclone installed?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Glasswing is a GUI on top of rclone, it doesn't replace it. Install rclone from rclone.org first and make sure it's on your PATH." } },
+      { "@type": "Question", "name": "Does Glasswing store my passwords or tokens?", "acceptedAnswer": { "@type": "Answer", "text": "No. It uses your normal rclone config file on your own PC. Saved jobs and run history only hold paths, flags and log output." } },
+      { "@type": "Question", "name": "Which cloud providers does it work with?", "acceptedAnswer": { "@type": "Answer", "text": "Anything rclone supports: Google Drive, OneDrive, Dropbox, Amazon S3, Backblaze B2, pCloud, Mega, SFTP, WebDAV and 70+ more." } },
+      { "@type": "Question", "name": "Which operating systems are supported?", "acceptedAnswer": { "@type": "Answer", "text": "Windows for now. macOS and Linux builds are planned." } }
+    ]
+  }
+  </script>
+
+  <style>
+    :root,
+    :root[data-theme="glass"] {
+      color-scheme: dark;
+      --bg: #06070b;
+      --surface: rgba(18, 20, 30, 0.8);
+      --surface-solid: #12141e;
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #eceff7;
+      --muted: #8b93a7;
+      --accent: #8d9bff;
+      --accent-strong: #5fe1e8;
+      --on-accent: #06070b;
+      --accent-soft: rgba(141, 155, 255, 0.14);
+      --term-bg: #040509;
+      --term-text: #c9d1e6;
+      --term-dim: #6c748a;
+      --term-green: #73e0a3;
+      --radius-card: 18px;
+      --radius-button: 12px;
+      --font: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      overflow-x: hidden;
+      color: var(--text);
+      background: var(--bg);
+      font-family: var(--font);
+      font-size: 17px;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    :root[data-theme="glass"] body {
+      background:
+      radial-gradient(circle at 10% 0%, rgba(141, 155, 255, 0.2), transparent 36%),
+      radial-gradient(circle at 92% 8%, rgba(95, 225, 232, 0.11), transparent 30%),
+      linear-gradient(180deg, #0a0b12 0%, var(--bg) 40%, #040508 100%);
+      background-attachment: fixed;
+    }
+
+    a {
+      color: var(--accent-strong);
+    }
+
+    img {
+      display: block;
+      max-width: 100%;
+      height: auto;
+    }
+
+    code {
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      font-family: "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+      font-size: 0.86em;
+    }
+
+    .wrap {
+      width: min(1120px, 100% - 32px);
+      margin-inline: auto;
+    }
+
+    .narrow {
+      width: min(720px, 100% - 32px);
+      margin-inline: auto;
+    }
+
+    .skip {
+      position: absolute;
+      left: -999px;
+    }
+
+    .skip:focus {
+      left: 16px;
+      top: 16px;
+      z-index: 10;
+      padding: 8px 14px;
+      border-radius: 8px;
+      background: var(--surface-solid);
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      border-bottom: 1px solid var(--border);
+      background: color-mix(in srgb, var(--bg) 86%, transparent);
+      backdrop-filter: blur(14px);
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 64px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text);
+      font-weight: 700;
+      font-size: 1.1rem;
+      text-decoration: none;
+    }
+
+    .brand img {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+    }
+
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 0.95rem;
+    }
+
+    .nav-right > a {
+      color: var(--muted);
+      text-decoration: none;
+    }
+
+    .nav-right > a:hover {
+      color: var(--text);
+    }
+
+    .button:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 11px 20px;
+      border-radius: var(--radius-button);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .button:hover {
+      filter: brightness(1.08);
+    }
+
+    .button.primary {
+      border-color: transparent;
+      background: var(--primary-bg, var(--accent));
+      color: var(--on-accent);
+    }
+
+    :root[data-theme="glass"] .button.primary {
+      background: linear-gradient(135deg, #8d9bff, #5fe1e8);
+      box-shadow: 0 10px 30px rgba(141, 155, 255, 0.28);
+    }
+
+    .hero {
+      padding: 64px 0 12px;
+    }
+
+    .hero-top {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+
+    .hero-top img {
+      width: 68px;
+      height: 68px;
+      border-radius: 17px;
+    }
+
+    :root[data-theme="glass"] .hero-top img {
+      box-shadow: 0 10px 34px rgba(141, 155, 255, 0.38);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(2.4rem, 6vw, 3.6rem);
+      line-height: 1;
+      letter-spacing: -0.03em;
+    }
+
+    .hero-lead {
+      max-width: 640px;
+      margin: 0 0 8px;
+      font-size: 1.35rem;
+      line-height: 1.5;
+    }
+
+    .hero-lead strong {
+      color: var(--accent-strong);
+    }
+
+    .hero-sub {
+      max-width: 640px;
+      margin: 0 0 26px;
+      color: var(--muted);
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .actions small {
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    .shot {
+      margin: 0;
+      overflow: hidden;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--surface-solid);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+    }
+
+    :root[data-theme="glass"] .shot {
+      border-color: rgba(141, 155, 255, 0.2);
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), 0 0 60px rgba(141, 155, 255, 0.1);
+    }
+
+    .hero-figure {
+      margin-top: 48px;
+    }
+
+    section {
+      padding: 60px 0;
+    }
+
+    h2 {
+      margin: 0 0 14px;
+      font-size: clamp(1.6rem, 3.2vw, 2.1rem);
+      line-height: 1.2;
+      letter-spacing: -0.015em;
+    }
+
+    h3 {
+      margin: 0 0 8px;
+      font-size: 1.25rem;
+      line-height: 1.3;
+    }
+
+    p {
+      margin: 0 0 16px;
+    }
+
+    .muted {
+      color: var(--muted);
+    }
+
+    .vs {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+      align-items: center;
+      gap: 40px;
+    }
+
+    .terminal {
+      overflow: hidden;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--term-bg);
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+      transform: rotate(-0.8deg);
+    }
+
+    .terminal-bar {
+      display: flex;
+      gap: 6px;
+      padding: 10px 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .terminal-bar span {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    .terminal pre {
+      margin: 0;
+      padding: 16px 18px 20px;
+      overflow-x: auto;
+      color: var(--term-text);
+      font-family: "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+      font-size: 0.8rem;
+      line-height: 1.6;
+    }
+
+    .terminal .prompt {
+      color: var(--term-green);
+    }
+
+    .terminal .dim {
+      color: var(--term-dim);
+    }
+
+    .vs-text p {
+      color: var(--muted);
+    }
+
+    .note {
+      padding: 28px 30px;
+      border-radius: var(--radius-card);
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .note p:last-of-type {
+      margin-bottom: 0;
+    }
+
+    .split {
+      display: grid;
+      grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+      align-items: center;
+      gap: 48px;
+    }
+
+    .split.reverse {
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+    }
+
+    .split.reverse > :first-child {
+      order: 2;
+    }
+
+    .split p {
+      color: var(--muted);
+    }
+
+    .tilt-left {
+      transform: rotate(-1.2deg);
+    }
+
+    .tilt-right {
+      transform: rotate(1.1deg);
+    }
+
+    .list {
+      margin: 0 0 16px;
+      padding-left: 20px;
+      color: var(--muted);
+    }
+
+    .list li {
+      margin-bottom: 6px;
+    }
+
+    .list li::marker {
+      color: var(--accent);
+    }
+
+    .wide-shot {
+      transform: rotate(-0.4deg);
+    }
+
+    .cols {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px 44px;
+      margin-top: 36px;
+    }
+
+    .cols p {
+      color: var(--muted);
+    }
+
+    .bits-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 12px;
+    }
+
+    .bits-head h2 {
+      margin: 0;
+    }
+
+    .bits-nav {
+      display: flex;
+      flex-shrink: 0;
+      gap: 8px;
+    }
+
+    .bits-nav button {
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      border: 1px solid var(--border);
+      border-radius: 50%;
+      background: var(--surface);
+      color: var(--text);
+      font: inherit;
+      font-size: 1.1rem;
+      cursor: pointer;
+    }
+
+    .bits-nav button:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+
+    .bits-nav button:focus-visible,
+    .bits:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 3px;
+    }
+
+    .bits {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(260px, 300px);
+      gap: 14px;
+      padding: 8px 2px 18px;
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scroll-snap-type: x mandatory;
+      scroll-padding-inline: 2px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+      --fade-start: 0px;
+      --fade-end: 48px;
+      -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent 100%);
+      mask-image: linear-gradient(90deg, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent 100%);
+    }
+
+    .bits.is-scrolled {
+      --fade-start: 48px;
+    }
+
+    .bits.at-end {
+      --fade-end: 0px;
+    }
+
+    .bits .bit {
+      scroll-snap-align: start;
+    }
+
+    @media (hover: hover) {
+      .bits {
+        cursor: grab;
+      }
+    }
+
+    .bits.is-dragging {
+      cursor: grabbing;
+      scroll-snap-type: none;
+      user-select: none;
+    }
+
+    .bits.is-dragging .bit {
+      pointer-events: none;
+    }
+
+    .bit {
+      padding: 20px 22px;
+      border-radius: var(--radius-card);
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .bit h3 {
+      font-size: 1.05rem;
+    }
+
+    .bit p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .bit {
+      position: relative;
+      isolation: isolate;
+      transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.25, 1), border-color 0.25s ease, box-shadow 0.3s ease, background-color 0.25s ease;
+    }
+
+    .bit::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: inherit;
+      background: radial-gradient(260px circle at var(--spot-x, 50%) var(--spot-y, 0%), color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%);
+      opacity: 0;
+      transition: opacity 0.3s ease;
+      pointer-events: none;
+    }
+
+    .bit h3 {
+      transition: color 0.2s ease;
+    }
+
+    @media (hover: hover) {
+      .bit:hover {
+        border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+        box-shadow: 0 6px 16px -4px rgba(0, 0, 0, 0.35);
+      }
+
+      .bit:hover::before {
+        opacity: 1;
+      }
+
+      .bit:hover h3 {
+        color: var(--accent-strong);
+      }
+    }
+
+    .log {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      border-left: 2px solid var(--border);
+    }
+
+    .log li {
+      position: relative;
+      display: grid;
+      grid-template-columns: 110px 54px minmax(0, 1fr);
+      gap: 12px;
+      padding: 7px 0 7px 22px;
+    }
+
+    .log li::before {
+      content: "";
+      position: absolute;
+      left: -6px;
+      top: 15px;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--bg);
+      border: 2px solid var(--accent);
+    }
+
+    .log li:first-child::before {
+      background: var(--accent);
+    }
+
+    .log .log-what {
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .log a {
+      font-family: "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+      font-size: 0.86rem;
+      text-decoration: none;
+      line-height: 1.95;
+    }
+
+    .log-foot {
+      margin: 14px 0 0 22px;
+      font-size: 0.95rem;
+    }
+
+    .steps {
+      margin: 0;
+      padding-left: 22px;
+    }
+
+    .steps li {
+      margin-bottom: 14px;
+      padding-left: 6px;
+    }
+
+    .steps li::marker {
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .steps strong {
+      display: block;
+    }
+
+    .steps span {
+      color: var(--muted);
+    }
+
+    .not-yet {
+      margin: 0;
+      padding-left: 20px;
+      color: var(--muted);
+    }
+
+    .not-yet li {
+      margin-bottom: 6px;
+    }
+
+    details {
+      border-bottom: 1px solid var(--border);
+    }
+
+    summary {
+      cursor: pointer;
+      padding: 16px 0;
+      font-weight: 600;
+    }
+
+    details p {
+      margin: -4px 0 18px;
+      color: var(--muted);
+    }
+
+    footer {
+      padding: 32px 0 48px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+      border-top: 1px solid var(--border);
+      padding-top: 22px;
+    }
+
+    footer a {
+      color: var(--muted);
+    }
+
+    .shot {
+      position: relative;
+      transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.25, 1), box-shadow 0.45s ease;
+    }
+
+    .shot img {
+      cursor: zoom-in;
+      transition: transform 0.6s cubic-bezier(0.2, 0.9, 0.25, 1);
+    }
+
+    .shot::after {
+      content: "Click to enlarge";
+      position: absolute;
+      right: 12px;
+      bottom: 12px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: rgba(5, 7, 11, 0.78);
+      color: #e6edf7;
+      font-size: 0.8rem;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(6px);
+      transition: opacity 0.2s ease, transform 0.3s cubic-bezier(0.2, 0.9, 0.25, 1);
+    }
+
+    .shot:hover::after,
+    .shot:focus-within::after {
+      opacity: 1;
+      transform: none;
+    }
+
+    @media (hover: hover) {
+      .shot:hover {
+        box-shadow: 0 34px 80px rgba(0, 0, 0, 0.45);
+      }
+
+      :root[data-theme="glass"] .shot:hover {
+        box-shadow: 0 40px 100px rgba(0, 0, 0, 0.6), 0 0 80px rgba(141, 155, 255, 0.18);
+      }
+    }
+
+    @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+      .shot:hover {
+        transform: translateY(-6px);
+      }
+
+      .shot:hover img {
+        transform: scale(1.015);
+      }
+
+      .bit:hover {
+        transform: translateY(-4px);
+      }
+    }
+
+    .shot img:focus-visible {
+      outline: 3px solid var(--accent);
+      outline-offset: -3px;
+    }
+
+    @media (hover: none) {
+      .shot::after {
+        opacity: 0.9;
+        transform: none;
+      }
+    }
+
+    .lightbox {
+      width: min(1600px, 94vw);
+      max-width: none;
+      max-height: none;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      overflow: visible;
+    }
+
+    .lightbox::backdrop {
+      background: rgba(4, 6, 10, 0.86);
+      backdrop-filter: blur(4px);
+      animation: lightbox-fade 0.28s ease both;
+    }
+
+    .lightbox.is-closing::backdrop {
+      animation: lightbox-fade 0.24s ease reverse both;
+    }
+
+    @keyframes lightbox-fade {
+      from {
+        opacity: 0;
+      }
+    }
+
+    .lightbox p,
+    .lightbox-close {
+      transition: opacity 0.2s ease;
+    }
+
+    .lightbox.is-moving p,
+    .lightbox.is-moving .lightbox-close {
+      opacity: 0;
+    }
+
+    .shot img.is-lifted {
+      visibility: hidden;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .lightbox::backdrop,
+      .lightbox.is-closing::backdrop {
+        animation: none;
+      }
+    }
+
+    .lightbox img {
+      width: auto;
+      max-width: 100%;
+      margin: 0 auto;
+      max-height: calc(100vh - 110px);
+      border-radius: 12px;
+      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6);
+      cursor: zoom-out;
+    }
+
+    .lightbox p {
+      margin: 12px 0 0;
+      color: #c9d6e8;
+      font-size: 0.9rem;
+      text-align: center;
+    }
+
+    .lightbox-close {
+      position: absolute;
+      top: -16px;
+      right: -16px;
+      width: 38px;
+      height: 38px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 50%;
+      background: #121822;
+      color: #e6edf7;
+      font-size: 1.3rem;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .lightbox-close:focus-visible {
+      outline: 2px solid #8d9bff;
+      outline-offset: 2px;
+    }
+
+    @media (max-width: 860px) {
+      .lightbox-close {
+        top: -46px;
+        right: 0;
+      }
+
+      .split,
+      .vs {
+        gap: 26px;
+      }
+
+      .split.reverse > :first-child {
+        order: 0;
+      }
+
+      .nav-right > a:not(.button) {
+        display: none;
+      }
+
+      .hero {
+        padding-top: 44px;
+      }
+
+      .log li {
+        grid-template-columns: 70px minmax(0, 1fr);
+      }
+
+      .log .log-what {
+        grid-column: 1 / -1;
+        line-height: 1.2;
+      }
+    }
+
+    @media (max-width: 420px) {
+      .nav-right .button {
+        display: none;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <nav class="wrap nav" aria-label="Main">
+      <a class="brand" href="#top"><img src="assets/icon.png" alt="" width="30" height="30" />Glasswing</a>
+      <div class="nav-right">
+        <a href="#what">What it does</a>
+        <a href="#progress">Rewrite status</a>
+        <a href="#faq">FAQ</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="wrap">
+        <div class="hero-top">
+          <img src="assets/icon.png" alt="Glasswing icon" width="68" height="68" />
+          <h1>Glasswing</h1>
+        </div>
+        <p class="hero-lead">A free <strong>rclone GUI</strong> for Windows.</p>
+        <p class="hero-sub">Copy, sync, move and bisync your Google Drive, OneDrive, Dropbox, S3 or whatever else rclone talks to, without having to remember which flag does what. This is a Rust rewrite of a previously Electron based application.</p>
+        <div class="actions">
+          <small>MIT licensed · Windows installer (.msi or setup .exe), about 2 MB</small>
+        </div>
+        <div class="hero-figure">
+          <figure class="shot">
+            <img data-shot="job-running" src="assets/screenshots/job-running.jpg" width="2640" height="1760" alt="Glasswing running a sync job from Pictures/2024 to gdrive:Backup/Pictures/2024 at 59%, with speed, transferred, checks and errors cards and a live transfer speed graph" />
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap vs">
+        <div class="terminal" aria-label="The same sync typed out as an rclone command">
+          <div class="terminal-bar" aria-hidden="true"><span></span><span></span><span></span></div>
+<pre><span class="prompt">$</span> rclone sync Pictures/2024 gdrive:Backup/Pictures/2024 \
+    --bwlimit 6M --transfers 4 -v --stats 1s
+<span class="dim">INFO  : IMG_4117.jpg: Copied (new)
+INFO  : IMG_4118.jpg: Copied (new)
+INFO  : 54.520 MiB / 92 MiB, 59%, 6.036 MiB/s, ETA 6s
+INFO  : IMG_4121.jpg: Copied (new)
+INFO  : VID_4170.mp4: Copied (new)</span></pre>
+        </div>
+        <div class="vs-text">
+          <h2>Same rclone, less typing</h2>
+          <p>That's the sync from the screenshot above, typed out by hand. It works great, until you need it again next week and can't remember if it was <code>--transfers 4</code> or 8, or whether you meant sync or copy.</p>
+          <p>Glasswing runs exactly that command for you, saves it as a job you can run again in two clicks, and remembers how every run went.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="what">
+      <div class="narrow">
+        <h2>Run jobs and actually see what's happening</h2>
+        <p class="muted">Copy, sync, move or bisync between any two remotes (or a local folder). While it runs you get the percentage, ETA, a live speed graph and a feed of what's being transferred, instead of a wall of log lines. When it's done you see how long it took.</p>
+        <ul class="list">
+          <li>Dry run first if you're not sure what a sync will delete</li>
+          <li>Your own rclone flags still work, quotes and all</li>
+          <li>Swap source and destination with one click, stop a job whenever you want</li>
+          <li>Handles huge jobs: a dry run over 200,000 files finishes in a couple of seconds without the window breaking a sweat</li>
+        </ul>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <figure class="shot wide-shot"><img data-shot="history" src="assets/screenshots/history.jpg" width="2640" height="1760" loading="lazy" alt="Run history grouped by day: Photos to Drive done with 92 MiB and 42 files, NAS nightly failed with an SSH timeout, and older runs below" /></figure>
+        <div class="cols">
+          <div>
+            <h3>A history of every run</h3>
+            <p>Every job you run ends up in History: when it ran, how long it took, how much it moved, how many files and whether anything went wrong. Filter by job or show only the failed ones. Click a run for the details, the exact rclone command it used and the log if it failed, all with copy buttons. History gets a red dot when your last run failed, so you notice.</p>
+          </div>
+          <div>
+            <h3>Save the jobs you run often</h3>
+            <p>Give a job a name and it's one click away next time: operation, paths, dry run and flags all come back. Each saved job shows when it last ran, whether that worked and how many times you've run it. Coming from the old Glasswing? Your saved jobs and run history are imported automatically.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="split reverse">
+          <div>
+            <h2>Add remotes without the wizard</h2>
+            <p>The remote manager builds its form from rclone's own provider list, so all 70+ providers are there. Most cloud providers just need an "Authorize in browser" click. Only the settings you actually change end up in your <code>rclone.conf</code>, no wall of defaults.</p>
+            <p>You can view a remote's config with the secrets hidden, reconnect one whose sign-in expired, or delete it. And if you'd rather use the good old <code>rclone config</code>, that's one click away too.</p>
+          </div>
+          <figure class="shot tilt-left"><img data-shot="add-remote" src="assets/screenshots/add-remote.jpg" width="2640" height="1760" loading="lazy" alt="Remote manager adding an SFTP remote called homeserver, with the provider search and the host field" /></figure>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="bits-head">
+          <h2>And a bunch of smaller things</h2>
+          <div class="bits-nav">
+            <button type="button" data-bits-scroll="-1" aria-label="Previous cards">←</button>
+            <button type="button" data-bits-scroll="1" aria-label="Next cards">→</button>
+          </div>
+        </div>
+        <div class="bits" tabindex="0" role="region" aria-label="Smaller features, scrolls sideways">
+          <div class="bit">
+            <h3>See the command</h3>
+            <p>Every run in History shows the rclone command it ran, ready to copy into a terminal or a script.</p>
+          </div>
+          <div class="bit">
+            <h3>Errors that make sense</h3>
+            <p>A failed run shows rclone's actual error, like "directory not found", instead of just "Job failed".</p>
+          </div>
+          <div class="bit">
+            <h3>Expired sign-ins</h3>
+            <p>When a provider's token runs out, hit Reconnect instead of setting the remote up again.</p>
+          </div>
+          <div class="bit">
+            <h3>Raw logs</h3>
+            <p>Want the full rclone output? Flip on the raw log next to the dashboard.</p>
+          </div>
+          <div class="bit">
+            <h3>Quick insert remote</h3>
+            <p>Pick a configured remote and a path and drop it into From or To, no typos in remote names.</p>
+          </div>
+          <div class="bit">
+            <h3>Text size</h3>
+            <p>Make everything bigger or smaller from 80 to 130% under Appearance, or just use Ctrl +, Ctrl - and Ctrl 0.</p>
+          </div>
+          <div class="bit">
+            <h3>Custom title bar</h3>
+            <p>Glasswing draws its own title bar so the whole window matches.</p>
+          </div>
+          <div class="bit">
+            <h3>Small and fast</h3>
+            <p>A native Rust backend on top of the WebView that's already on your PC. No bundled browser, the installer is under 2 MB.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="split">
+          <div>
+            <h2>Click a run, see everything</h2>
+            <p>Start and finish time, duration, average speed, files, errors, the paths and flags it used, and the log for runs that failed or were cancelled. Step through runs with the arrow keys, load one back into the form to run it again, or delete it.</p>
+          </div>
+          <figure class="shot tilt-right"><img data-shot="run-detail" src="assets/screenshots/run-detail.jpg" width="2640" height="1760" loading="lazy" alt="Run details for a failed NAS nightly copy, showing an SSH timeout, the stats, the rclone command and the log" /></figure>
+        </div>
+      </div>
+    </section>
+
+    <section id="progress">
+      <div class="narrow">
+        <h2>Currently implemmented</h2>
+        <p class="muted">Glasswing (v2) is a rewrite of the old Electron app in Rust and Tauri. Features come back one at a time, properly. Here's what's in so far:</p>
+        <ul class="log">
+          <li><span class="log-what">Jobs</span><a href="#what">done</a><span>Copy, sync, move and bisync with a live dashboard and speed graph</span></li>
+          <li><span class="log-what">Remotes</span><a href="#what">done</a><span>Remote manager with browser sign-in, reconnect and the config wizard</span></li>
+          <li><span class="log-what">Saved jobs</span><a href="#what">done</a><span>Name a job and run it again in two clicks</span></li>
+          <li><span class="log-what">History</span><a href="#what">done</a><span>Every run with stats, details, logs and Load job</span></li>
+          <li><span class="log-what">Appearance</span><a href="#what">done</a><span>Text size from 80 to 130%</span></li>
+          <li><span class="log-what">Next up</span><a href="#not-yet">soon</a><span>Scheduled jobs, Browse, Storage and the rest of the list below</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="get-started">
+      <div class="narrow">
+        <h2>Getting started</h2>
+        <ol class="steps">
+          <li><strong>Install rclone</strong><span>Grab it from <a href="https://rclone.org/install/">rclone.org</a>. If <code>rclone version</code> works in a terminal you're good.</span></li>
+          <li><strong>Download Glasswing</strong><span>From the releases page. There's an .msi and a setup .exe for Windows.</span></li>
+          <li><strong>Add a remote (or don't)</strong><span>If you already use rclone, your remotes just show up. Otherwise open Manage remotes and add one.</span></li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="not-yet">
+      <div class="narrow">
+        <h2>What it doesn't do (yet)</h2>
+        <p class="muted">Being honest here so you don't download it for the wrong reasons. These were in the old version and are coming back, but aren't in 1.0:</p>
+        <ul class="not-yet">
+          <li>Scheduled jobs and running from the tray</li>
+          <li>Browse (previews, uploads, split screen) and the Storage dashboard</li>
+          <li>Private vaults, mounting a remote as a drive and serving remotes</li>
+          <li>Bandwidth limits from the sidebar (the <code>--bwlimit</code> flag works fine in the meantime), themes and self-updates</li>
+          <li>macOS and Linux builds</li>
+          <li>It doesn't install rclone for you, you need that first.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="faq">
+      <div class="narrow">
+        <h2>FAQ</h2>
+        <details>
+          <summary>Is Glasswing free?</summary>
+          <p>Yep. Free and open source under the MIT license, all of it on GitHub.</p>
+        </details>
+        <details>
+          <summary>Do I need rclone installed?</summary>
+          <p>Yes. Glasswing basically wraps your local rclone instance. Install rclone from <a href="https://rclone.org/install/">rclone.org</a> first and make sure it's on your PATH/available from the terminal/cmd.</p>
+        </details>
+        <details>
+          <summary>Does it store any of my credentials?</summary>
+          <p>No. It fully relies on your local rclone installation/configuration. Even adding remotes in Glasswing only uses your local rclone. Saved jobs and run history only hold paths, flags and log output.</p>
+        </details>
+        <details>
+          <summary>Which cloud providers does it work with?</summary>
+          <p>Anything rclone supports: Google Drive, OneDrive, Dropbox, Amazon S3, Backblaze B2, pCloud, Mega, SFTP, WebDAV and <a href="https://rclone.org/overview/">MANY MORE</a>.</p>
+        </details>
+        <details>
+          <summary>What happened to Browse, vaults and the rest?</summary>
+          <p>Glasswing 1.0 is a ground-up rewrite in Rust and Tauri, so it's smaller and faster than the old Electron version. Features are being added back one by one, see <a href="#not-yet">what it doesn't do yet</a>. Your saved jobs and run history from the old version carry over automatically.</p>
+        </details>
+        <details>
+          <summary>Which operating systems are supported?</summary>
+          <p>Windows for now. Tauri runs on macOS and Linux too, so builds for those are planned.</p>
+        </details>
+        <details>
+          <summary>Found a bug or have an idea?</summary>
+          <p>Open an issue on GitHub.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap footer-inner">
+      <span>Glasswing · MIT license · not affiliated with the rclone project</span>
+      <span><a href="https://rclone.org/">rclone.org</a></span>
+    </div>
+  </footer>
+
+  <dialog id="lightbox" class="lightbox" aria-label="Enlarged screenshot">
+    <button type="button" class="lightbox-close" aria-label="Close">×</button>
+    <img id="lightbox-image" alt="" />
+    <p id="lightbox-caption"></p>
+  </dialog>
+
+  <script>
+    (function () {
+      var lightbox = document.getElementById("lightbox");
+      var lightboxImage = document.getElementById("lightbox-image");
+      var lightboxCaption = document.getElementById("lightbox-caption");
+
+      var source = null;
+      var moving = null;
+      var closing = null;
+      var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+      function flight(from, to) {
+        return [
+          {
+            transform: "translate(" + (from.left - to.left) + "px, " + (from.top - to.top) + "px) scale(" + from.width / to.width + ", " + from.height / to.height + ")",
+            borderRadius: "14px",
+          },
+          { transform: "none", borderRadius: "12px" },
+        ];
+      }
+
+      function reset() {
+        if (moving) {
+          moving.cancel();
+          moving = null;
+        }
+        if (closing) {
+          closing.onfinish = null;
+          closing.cancel();
+          closing = null;
+        }
+        lightbox.classList.remove("is-closing", "is-moving");
+        document.querySelectorAll("img.is-lifted").forEach(function (lifted) {
+          lifted.classList.remove("is-lifted");
+        });
+      }
+
+      function enlarge(img) {
+        if (!lightbox.showModal) {
+          window.open(img.src, "_blank", "noopener");
+          return;
+        }
+        reset();
+        source = img;
+        lightboxImage.src = img.src;
+        lightboxImage.alt = img.alt;
+        lightboxCaption.textContent = img.alt;
+        var animated = !reducedMotion.matches && Boolean(lightboxImage.animate);
+        var from = img.getBoundingClientRect();
+        lightbox.classList.toggle("is-moving", animated);
+        if (!lightbox.open) {
+          lightbox.showModal();
+        }
+        if (!animated) {
+          return;
+        }
+        var to = lightboxImage.getBoundingClientRect();
+        if (!to.width || !to.height) {
+          lightbox.classList.remove("is-moving");
+          return;
+        }
+        img.classList.add("is-lifted");
+        lightboxImage.style.transformOrigin = "top left";
+        moving = lightboxImage.animate(flight(from, to), { duration: 360, easing: "cubic-bezier(0.2, 0.9, 0.25, 1)" });
+        moving.onfinish = function () {
+          moving = null;
+          lightbox.classList.remove("is-moving");
+        };
+      }
+
+      function shrink() {
+        if (!lightbox.open || closing) {
+          return;
+        }
+        var target = source;
+        if (moving) {
+          moving.cancel();
+          moving = null;
+        }
+        if (reducedMotion.matches || !lightboxImage.animate || !target || !target.getClientRects().length) {
+          lightbox.close();
+          return;
+        }
+        var to = target.getBoundingClientRect();
+        var from = lightboxImage.getBoundingClientRect();
+        lightbox.classList.add("is-closing", "is-moving");
+        lightboxImage.style.transformOrigin = "top left";
+        closing = lightboxImage.animate(flight(to, from).reverse(), { duration: 280, easing: "cubic-bezier(0.4, 0, 0.6, 1)", fill: "forwards" });
+        closing.onfinish = function () {
+          lightbox.close();
+        };
+      }
+
+      document.querySelectorAll("img[data-shot]").forEach(function (img) {
+        img.tabIndex = 0;
+        img.setAttribute("role", "button");
+        img.setAttribute("aria-label", "Enlarge screenshot: " + img.alt);
+        img.addEventListener("click", function () {
+          enlarge(img);
+        });
+        img.addEventListener("keydown", function (event) {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            enlarge(img);
+          }
+        });
+      });
+
+      lightbox.addEventListener("click", shrink);
+
+      lightbox.addEventListener("keydown", function (event) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          shrink();
+        }
+      });
+
+      lightbox.addEventListener("cancel", function (event) {
+        event.preventDefault();
+        shrink();
+      });
+
+      lightbox.addEventListener("close", function () {
+        reset();
+        source = null;
+      });
+
+      var bits = document.querySelector(".bits");
+      var bitButtons = document.querySelectorAll("[data-bits-scroll]");
+
+      function updateBits() {
+        var max = bits.scrollWidth - bits.clientWidth;
+        bits.classList.toggle("is-scrolled", bits.scrollLeft > 4);
+        bits.classList.toggle("at-end", bits.scrollLeft >= max - 4);
+        bitButtons[0].disabled = bits.scrollLeft <= 4;
+        bitButtons[1].disabled = bits.scrollLeft >= max - 4;
+      }
+
+      bitButtons.forEach(function (button) {
+        button.addEventListener("click", function () {
+          bits.scrollBy({
+            left: Number(button.dataset.bitsScroll) * bits.clientWidth * 0.8,
+            behavior: reducedMotion.matches ? "auto" : "smooth",
+          });
+        });
+      });
+
+      bits.addEventListener("keydown", function (event) {
+        if (event.target !== bits || (event.key !== "ArrowRight" && event.key !== "ArrowLeft")) {
+          return;
+        }
+        event.preventDefault();
+        bits.scrollBy({ left: (event.key === "ArrowRight" ? 1 : -1) * 314, behavior: reducedMotion.matches ? "auto" : "smooth" });
+      });
+
+      bits.addEventListener("pointermove", function (event) {
+        var card = event.target.closest(".bit");
+        if (!card) {
+          return;
+        }
+        var rect = card.getBoundingClientRect();
+        card.style.setProperty("--spot-x", event.clientX - rect.left + "px");
+        card.style.setProperty("--spot-y", event.clientY - rect.top + "px");
+      });
+
+      var drag = null;
+      var settling = 0;
+      var suppressClick = false;
+
+      function settleBits(velocity) {
+        var origin = bits.getBoundingClientRect().left + 2;
+        var projected = -velocity * 180;
+        var best = Infinity;
+        bits.querySelectorAll(".bit").forEach(function (card) {
+          var offset = card.getBoundingClientRect().left - origin;
+          if (Math.abs(offset - projected) < Math.abs(best - projected)) {
+            best = offset;
+          }
+        });
+        bits.scrollBy({ left: best, behavior: reducedMotion.matches ? "auto" : "smooth" });
+        clearTimeout(settling);
+        settling = setTimeout(function () {
+          bits.classList.remove("is-dragging");
+        }, 500);
+      }
+
+      bits.addEventListener("pointerdown", function (event) {
+        if (event.pointerType !== "mouse" || event.button !== 0) {
+          return;
+        }
+        drag = { id: event.pointerId, startX: event.clientX, startLeft: bits.scrollLeft, lastX: event.clientX, lastTime: event.timeStamp, velocity: 0, moved: false };
+      });
+
+      bits.addEventListener("pointermove", function (event) {
+        if (!drag || event.pointerId !== drag.id) {
+          return;
+        }
+        var dx = event.clientX - drag.startX;
+        if (!drag.moved) {
+          if (Math.abs(dx) < 5) {
+            return;
+          }
+          drag.moved = true;
+          clearTimeout(settling);
+          bits.classList.add("is-dragging");
+          bits.setPointerCapture(event.pointerId);
+          window.getSelection().removeAllRanges();
+        }
+        var dt = event.timeStamp - drag.lastTime;
+        if (dt > 0) {
+          drag.velocity = 0.8 * ((event.clientX - drag.lastX) / dt) + 0.2 * drag.velocity;
+        }
+        drag.lastX = event.clientX;
+        drag.lastTime = event.timeStamp;
+        bits.scrollLeft = drag.startLeft - dx;
+      });
+
+      function endDrag(event) {
+        if (!drag || event.pointerId !== drag.id) {
+          return;
+        }
+        var finished = drag;
+        drag = null;
+        if (!finished.moved) {
+          return;
+        }
+        suppressClick = true;
+        setTimeout(function () {
+          suppressClick = false;
+        }, 0);
+        settleBits(event.timeStamp - finished.lastTime > 80 ? 0 : finished.velocity);
+      }
+
+      bits.addEventListener("pointerup", endDrag);
+      bits.addEventListener("pointercancel", endDrag);
+
+      bits.addEventListener("click", function (event) {
+        if (suppressClick) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }, true);
+
+      bits.addEventListener("dragstart", function (event) {
+        event.preventDefault();
+      });
+
+      bits.addEventListener("scroll", updateBits, { passive: true });
+      window.addEventListener("resize", updateBits);
+      updateBits();
+
+      apply(suffix.hasOwnProperty(root.dataset.theme) ? root.dataset.theme : "glass");
+    })();
+  </script>
+</body>
+</html>

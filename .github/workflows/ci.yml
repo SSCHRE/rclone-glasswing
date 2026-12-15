@@ -1,0 +1,174 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Check versions match
+        run: |
+          pkg=$(node -p "require('./package.json').version")
+          tauri=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          cargo=$(grep -m1 '^version' src-tauri/Cargo.toml | cut -d'"' -f2)
+          if [ "$pkg" != "$tauri" ] || [ "$pkg" != "$cargo" ]; then
+            echo "Versions differ: package.json $pkg, tauri.conf.json $tauri, Cargo.toml $cargo"
+            exit 1
+          fi
+
+      - name: Check JavaScript syntax
+        run: |
+          for file in src/*.js; do
+            node --check "$file"
+          done
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: Check Rust formatting
+        working-directory: src-tauri
+        run: cargo fmt --check
+
+  build-windows:
+    name: Build Windows
+    runs-on: windows-latest
+    needs: validate
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Clippy
+        working-directory: src-tauri
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Test
+        working-directory: src-tauri
+        run: cargo test
+
+      - name: Build Windows app
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            npm run build:debug
+          else
+            npm run build:installer
+          fi
+
+      - name: Collect Windows files
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          mkdir out
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe "out/Glasswing-${version}-Windows-Setup.exe"
+          cp src-tauri/target/release/bundle/msi/*.msi "out/Glasswing-${version}-Windows.msi"
+          cp src-tauri/target/release/glasswing.exe "out/Glasswing-${version}-Windows-Portable.exe"
+          ls -l out
+
+      - name: Upload Windows artifacts
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v6
+        with:
+          name: glasswing-windows-${{ github.sha }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish release
+    runs-on: ubuntu-latest
+    needs: build-windows
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Read version
+        id: version
+        run: echo "tag=v$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Skip if this version is already released
+        id: exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${{ steps.version.outputs.tag }}" >/dev/null 2>&1; then
+            echo "Release ${{ steps.version.outputs.tag }} already exists, bump the version to make a new one."
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download builds
+        if: steps.exists.outputs.found == 'false'
+        uses: actions/download-artifact@v5
+        with:
+          name: glasswing-windows-${{ github.sha }}
+          path: release-files
+
+      - name: Create release
+        if: steps.exists.outputs.found == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          files=(release-files/*)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No build files found"; exit 1
+          fi
+          printf '%s\n' "${files[@]}"
+          tag="${{ steps.version.outputs.tag }}"
+          sed "s/VERSION/${tag#v}/g" .github/release-notes.md > release-notes.md
+          gh release create "$tag" "${files[@]}" \
+            --target "${{ github.sha }}" \
+            --title "$tag" \
+            --notes-file release-notes.md \
+            --generate-notes
