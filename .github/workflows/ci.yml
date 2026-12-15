@@ -149,7 +149,7 @@ jobs:
 
       - name: Download builds
         if: steps.exists.outputs.found == 'false'
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v8
         with:
           name: glasswing-windows-${{ github.sha }}
           path: release-files
