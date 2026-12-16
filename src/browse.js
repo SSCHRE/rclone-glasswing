@@ -18,15 +18,6 @@
     retry: $("browse-retry"),
     drop: $("browse-drop"),
     dropTarget: $("browse-drop-target"),
-    transfer: $("browse-transfer"),
-    transferIcon: $("transfer-icon"),
-    transferTitle: $("transfer-title"),
-    transferPercent: $("transfer-percent"),
-    transferBar: $("transfer-bar"),
-    transferMeta: $("transfer-meta"),
-    transferCancel: $("transfer-cancel"),
-    transferOpen: $("transfer-open"),
-    transferDismiss: $("transfer-dismiss"),
     selection: $("browse-selection"),
     status: $("browse-status"),
     upload: $("browse-upload"),
@@ -43,6 +34,8 @@
     dialogCancel: $("browse-dialog-cancel"),
     dialogGo: $("browse-dialog-go"),
   };
+
+  const panels = {};
 
   const TYPES = [
     ["image", "i-image", ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "tif", "tiff", "svg", "raw", "cr2", "nef", "arw", "dng", "avif", "ico"]],
@@ -73,7 +66,6 @@
     loading: false,
     updating: false,
     token: 0,
-    transfer: null,
     error: false,
     edit: null,
   };
@@ -239,21 +231,6 @@
     return `${value.toFixed(digits)} ${units[unit]}`;
   }
 
-  function formatDuration(seconds) {
-    if (!Number.isFinite(seconds) || seconds < 0) {
-      return "";
-    }
-    const rounded = Math.round(seconds);
-    if (rounded < 60) {
-      return `${rounded}s`;
-    }
-    const minutes = Math.floor(rounded / 60);
-    if (minutes < 60) {
-      return `${minutes}m ${String(rounded % 60).padStart(2, "0")}s`;
-    }
-    return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
-  }
-
   function formatDate(value) {
     if (!value) {
       return "";
@@ -403,7 +380,6 @@
 
   function renderFooter() {
     const selected = selectedEntries();
-    const transferring = Boolean(state.transfer && state.transfer.running);
     let status = "";
     if (state.remote && !state.error) {
       if (state.loading) {
@@ -437,9 +413,9 @@
     } else {
       ui.selection.textContent = "Nothing selected";
     }
-    ui.download.disabled = !selected.length || transferring;
+    ui.download.disabled = !selected.length;
     ui.downloadLabel.textContent = selected.length > 1 ? `Download ${selected.length}` : "Download";
-    ui.upload.disabled = !state.remote || transferring;
+    ui.upload.disabled = !state.remote;
   }
 
   function showListing(path, entries, { resetScroll = false, select = "" } = {}) {
@@ -646,7 +622,7 @@
 
     const selected = selectedEntries();
     const single = selected.length === 1;
-    const transferring = Boolean(state.transfer?.running);
+    const transferring = isTransferring();
     const show = {
       open: single && selected[0].isDir,
       download: selected.length > 0,
@@ -659,7 +635,7 @@
     for (const button of ui.context.querySelectorAll("[data-action]")) {
       const { action } = button.dataset;
       button.classList.toggle("hidden", !show[action]);
-      button.disabled = transferring && action !== "open" && action !== "refresh";
+      button.disabled = transferring && (action === "rename" || action === "delete");
     }
     ui.context.querySelector(".browse-context-divider").classList.toggle("hidden", !selected.length);
 
@@ -723,7 +699,7 @@
 
   function askDelete() {
     const items = selectedEntries().map(({ name, isDir }) => ({ name, isDir }));
-    if (!items.length || state.transfer?.running) {
+    if (!items.length || isTransferring()) {
       return;
     }
     const folders = items.some((item) => item.isDir);
@@ -739,7 +715,7 @@
 
   function askRename() {
     const [entry, ...others] = selectedEntries();
-    if (!entry || others.length || state.transfer?.running) {
+    if (!entry || others.length || isTransferring()) {
       return;
     }
     showDialog({ kind: "rename", name: entry.name, isDir: entry.isDir, title: `Rename ${entry.isDir ? "folder" : "file"}` });
@@ -932,50 +908,14 @@
     await open(remote, remote === saved.remote ? saved.path : "");
   }
 
-  function setTransferIcon(kind) {
-    ui.transferIcon.setAttribute("href", kind === "upload" ? "#i-upload" : "#i-download");
-  }
-
-  function transferTitle(transfer, verb) {
-    if (transfer.count === 1 && transfer.firstName) {
-      return `${verb} ${transfer.firstName}`;
-    }
-    return `${verb} ${plural(transfer.count, "item")}`;
-  }
-
-  function showTransferCard(transfer) {
-    ui.transfer.classList.remove("hidden", "is-failed", "is-done", "is-cancelled");
-    ui.transfer.classList.add("is-running");
-    setTransferIcon(transfer.kind);
-    ui.transferTitle.textContent = transferTitle(transfer, transfer.kind === "upload" ? "Uploading" : "Downloading");
-    ui.transferPercent.textContent = "0%";
-    ui.transferBar.style.width = "0%";
-    ui.transferMeta.textContent = "Starting…";
-    ui.transferCancel.classList.remove("hidden");
-    ui.transferCancel.disabled = false;
-    ui.transferOpen.classList.add("hidden");
-    ui.transferDismiss.classList.add("hidden");
-  }
-
-  async function startTransfer(request, firstName, count) {
-    if (state.transfer?.running) {
-      return;
-    }
-    state.transfer = { running: true, kind: request.kind, count, firstName, remote: state.remote, path: state.path };
-    showTransferCard(state.transfer);
-    renderFooter();
-    try {
-      await bridge().startTransfer(request);
-    } catch (error) {
-      state.transfer.running = false;
-      finishCard("is-failed", `${request.kind === "upload" ? "Upload" : "Download"} didn't start`, error.message || "");
-      renderFooter();
-    }
+  function isTransferring() {
+    return Object.values(panels).some((panel) => panel.running);
   }
 
   async function download() {
     const entries = selectedEntries();
-    if (!entries.length || state.transfer?.running) {
+    const { remote, path } = state;
+    if (!entries.length) {
       return;
     }
     let localDir;
@@ -987,117 +927,45 @@
     if (!localDir) {
       return;
     }
-    await startTransfer(
-      {
+    panels.download.enqueue({
+      items: entries.map(({ name, isDir, size }) => ({ name, isDir, size: isDir ? null : size ?? null })),
+      request: {
         kind: "download",
-        remote: state.remote,
-        path: state.path,
-        items: entries.map((entry) => ({ name: entry.name, isDir: entry.isDir })),
+        remote,
+        path,
+        items: entries.map(({ name, isDir }) => ({ name, isDir })),
         localDir,
       },
-      entries[0].name,
-      entries.length,
-    );
+    });
   }
 
-  async function upload(paths) {
+  async function upload(paths, { remote, path } = state) {
     const localPaths = (paths || []).filter(Boolean);
-    if (!localPaths.length || !state.remote || state.transfer?.running) {
+    if (!localPaths.length || !remote) {
       return;
     }
-    const first = localPaths[0].split(/[\\/]/).filter(Boolean).pop() || localPaths[0];
-    await startTransfer({ kind: "upload", remote: state.remote, path: state.path, localPaths }, first, localPaths.length);
+    const items = await bridge().localItems(localPaths);
+    panels.upload.enqueue({ items, request: { kind: "upload", remote, path, localPaths } });
   }
 
   async function pickAndUpload(kind) {
     setUploadMenu(false);
+    const target = { remote: state.remote, path: state.path };
     try {
       if (kind === "folder") {
         const folder = await bridge().pickFolder();
-        await upload(folder ? [folder] : []);
+        await upload(folder ? [folder] : [], target);
       } else {
-        await upload(await bridge().pickFiles());
+        await upload(await bridge().pickFiles(), target);
       }
     } catch {}
   }
 
-  function onProgress(progress) {
-    if (!state.transfer?.running) {
-      state.transfer = {
-        running: true,
-        kind: progress.kind,
-        count: progress.count,
-        firstName: progress.count === 1 ? progress.name : "",
-      };
-      showTransferCard(state.transfer);
-      renderFooter();
+  function onUploaded({ remote, path }) {
+    cache.drop(remote, path || "", { keepFolder: true });
+    if (remote === state.remote && path === state.path) {
+      open(remote, path, { keepSelection: true });
     }
-    const transfer = state.transfer;
-    transfer.id = progress.id;
-    const fraction = progress.total > 0 ? Math.min(1, progress.bytes / progress.total) : 0;
-    const overall = Math.min(1, (progress.index + fraction) / Math.max(1, progress.count));
-    const percent = Math.floor(overall * 100);
-    ui.transferPercent.textContent = `${percent}%`;
-    ui.transferBar.style.width = `${overall * 100}%`;
-    const parts = [];
-    if (progress.count > 1) {
-      parts.push(`${progress.index + 1} of ${progress.count}`);
-    }
-    const current = progress.current || progress.name;
-    if (progress.count > 1 || current !== transfer.firstName) {
-      parts.push(current);
-    }
-    if (progress.total > 0) {
-      parts.push(`${formatBytes(progress.bytes)} of ${formatBytes(progress.total)}`);
-    }
-    if (progress.speed > 0) {
-      parts.push(`${formatBytes(progress.speed)}/s`);
-    }
-    const eta = formatDuration(progress.eta);
-    if (eta && progress.eta >= 1 && progress.speed > 0) {
-      parts.push(`${eta} left`);
-    }
-    ui.transferMeta.textContent = parts.join(" · ");
-  }
-
-  function finishCard(className, title, meta) {
-    ui.transfer.classList.remove("hidden", "is-running");
-    ui.transfer.classList.add(className);
-    ui.transferTitle.textContent = title;
-    ui.transferMeta.textContent = meta;
-    ui.transferCancel.classList.add("hidden");
-    ui.transferDismiss.classList.remove("hidden");
-  }
-
-  function onFinished(result) {
-    const transfer = state.transfer;
-    if (!transfer) {
-      return;
-    }
-    transfer.running = false;
-    const isUpload = result.kind === "upload";
-    const noun = transfer.count === 1 && transfer.firstName ? transfer.firstName : plural(result.count, "item");
-    const where = isUpload ? (result.path ? `${result.remote}:${result.path}` : `${result.remote}:`) : result.localDir || "";
-    if (result.status === "success") {
-      ui.transferPercent.textContent = "100%";
-      ui.transferBar.style.width = "100%";
-      finishCard("is-done", `${isUpload ? "Uploaded" : "Downloaded"} ${noun}`, isUpload ? `To ${where}` : `Saved to ${where}`);
-      ui.transferOpen.classList.toggle("hidden", isUpload || !result.localDir);
-      transfer.localDir = result.localDir;
-    } else if (result.status === "cancelled") {
-      const done = result.completed ? ` · ${result.completed} of ${result.count} finished` : "";
-      finishCard("is-cancelled", `${isUpload ? "Upload" : "Download"} cancelled`, `Stopped before it was done${done}`);
-    } else {
-      const done = result.completed ? `${result.completed} of ${result.count} finished. ` : "";
-      finishCard("is-failed", `${isUpload ? "Upload" : "Download"} failed`, `${done}${result.message}`);
-    }
-    if (isUpload && result.remote) {
-      cache.drop(result.remote, result.path || "", { keepFolder: true });
-    }
-    if (isUpload && result.remote === state.remote && result.path === state.path) {
-      open(state.remote, state.path, { keepSelection: true });
-    }
-    renderFooter();
   }
 
   function setUploadMenu(open) {
@@ -1109,7 +977,7 @@
   }
 
   function onFileDrop(event) {
-    const canDrop = state.visible && state.remote && !state.transfer?.running && !state.edit;
+    const canDrop = state.visible && state.remote && !state.edit;
     if (event.type === "enter" || event.type === "over") {
       if (canDrop && event.type === "enter") {
         ui.dropTarget.textContent = location();
@@ -1230,26 +1098,14 @@
       setUploadMenu(false);
     }
   });
-  ui.transferCancel.addEventListener("click", () => {
-    ui.transferCancel.disabled = true;
-    ui.transferMeta.textContent = "Cancelling…";
-    bridge().cancelTransfer().catch(() => {});
-  });
-  ui.transferOpen.addEventListener("click", () => {
-    if (state.transfer?.localDir) {
-      bridge().showInFolder(state.transfer.localDir).catch(() => {});
-    }
-  });
-  ui.transferDismiss.addEventListener("click", () => {
-    ui.transfer.classList.add("hidden");
-  });
-
   window.addEventListener("pagehide", cache.flush);
   window.addEventListener("beforeunload", cache.flush);
 
-  bridge()?.onTransferProgress(onProgress);
-  bridge()?.onTransferFinished(onFinished);
   bridge()?.onFileDrop(onFileDrop);
+
+  const stack = $("transfer-stack");
+  panels.upload = new window.TransferPanel(stack, "upload", { formatBytes, onBatchFinished: onUploaded });
+  panels.download = new window.TransferPanel(stack, "download", { formatBytes });
 
   window.Browse = { show, hide, setRemotes };
 })();

@@ -547,6 +547,7 @@ pub fn run() {
             pick_files,
             browse::list_dir,
             browse::start_transfer,
+            browse::local_items,
             browse::cancel_transfer,
             browse::show_in_folder,
             browse::delete_entries,

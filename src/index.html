@@ -60,7 +60,7 @@
           <div class="brand-text" data-tauri-drag-region>
             <span class="brand-name">Glasswing</span>
             <span class="brand-versions">
-              <button type="button" id="app-version" class="version-btn app-version" title="Check for updates">v0.2.0</button>
+              <button type="button" id="app-version" class="version-btn app-version" title="Check for updates">v0.3.0</button>
               <span class="version-separator" aria-hidden="true">·</span>
               <button type="button" id="rclone-version" class="version-btn" title="Check for rclone updates">checking rclone…</button>
             </span>
@@ -477,28 +477,6 @@
               </div>
             </div>
 
-            <div class="browse-transfer hidden" id="browse-transfer" aria-live="polite">
-              <span class="browse-transfer-icon"><svg class="icon"><use id="transfer-icon" href="#i-download" /></svg></span>
-              <div class="browse-transfer-main">
-                <div class="browse-transfer-top">
-                  <span class="browse-transfer-title" id="transfer-title"></span>
-                  <span class="browse-transfer-percent" id="transfer-percent"></span>
-                </div>
-                <div class="browse-transfer-bar"><span id="transfer-bar"></span></div>
-                <p class="browse-transfer-meta" id="transfer-meta"></p>
-              </div>
-              <div class="browse-transfer-actions">
-                <button type="button" class="btn btn-ghost" id="transfer-cancel">Cancel</button>
-                <button type="button" class="btn btn-ghost hidden" id="transfer-open">
-                  <svg class="icon icon-sm"><use href="#i-folder" /></svg>
-                  Open folder
-                </button>
-                <button type="button" class="browse-tool hidden" id="transfer-dismiss" aria-label="Dismiss">
-                  <svg class="icon icon-sm"><use href="#i-win-close" /></svg>
-                </button>
-              </div>
-            </div>
-
             <div class="browse-footer">
               <div class="browse-footer-info">
                 <p class="browse-selection" id="browse-selection">Nothing selected</p>
@@ -662,6 +640,8 @@
       </div>
     </div>
 
+    <div id="transfer-stack" class="transfer-stack"></div>
+
     <div id="popup-root" class="popup-root hidden" aria-hidden="true">
       <div class="popup-backdrop" data-popup-close></div>
       <div class="popup-card" role="alertdialog" aria-modal="true" aria-labelledby="popup-title" aria-describedby="popup-message">
@@ -788,6 +768,7 @@
     <script src="job-output.js"></script>
     <script src="remote-manager.js"></script>
     <script src="run-history.js"></script>
+    <script src="transfer-panel.js"></script>
     <script src="browse.js"></script>
     <script src="renderer.js"></script>
     <script src="updates.js"></script>

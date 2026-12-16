@@ -1,6 +1,6 @@
 {
   "name": "glasswing",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Glasswing — a Tauri based Rclone GUI with a live job dashboard and modern UI.",
   "private": true,
   "scripts": {

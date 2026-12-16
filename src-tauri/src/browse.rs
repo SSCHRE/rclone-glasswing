@@ -67,6 +67,14 @@ pub struct TransferRequest {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalItem {
+    name: String,
+    is_dir: bool,
+    size: Option<u64>,
+}
+
+#[derive(Serialize)]
 pub struct TransferStarted {
     id: u64,
     count: usize,
@@ -93,7 +101,7 @@ struct TransferFinished {
     id: u64,
     kind: String,
     status: &'static str,
-    message: String,
+    errors: Vec<String>,
     count: usize,
     completed: usize,
     failed: usize,
@@ -113,25 +121,35 @@ struct Step {
 
 struct ActiveTransfer {
     id: u64,
+    kind: String,
     child: Arc<Mutex<Option<Child>>>,
     cancelled: Arc<AtomicBool>,
 }
 
+impl ActiveTransfer {
+    fn cancel(&self) {
+        self.cancelled.store(true, Ordering::SeqCst);
+        if let Some(child) = self.child.lock().unwrap().as_mut() {
+            let _ = child.kill();
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct TransferState {
-    active: Arc<Mutex<Option<ActiveTransfer>>>,
+    active: Arc<Mutex<Vec<ActiveTransfer>>>,
     next_id: AtomicU64,
     editing: AtomicBool,
 }
 
 impl TransferState {
     pub fn is_active(&self) -> bool {
-        self.active.lock().unwrap().is_some() || self.editing.load(Ordering::SeqCst)
+        !self.active.lock().unwrap().is_empty() || self.editing.load(Ordering::SeqCst)
     }
 
     fn start_editing(&self) -> Result<EditGuard<'_>, String> {
         let active = self.active.lock().unwrap();
-        if active.is_some() {
+        if !active.is_empty() {
             return Err("Wait for the upload or download to finish first.".to_string());
         }
         if self.editing.swap(true, Ordering::SeqCst) {
@@ -537,6 +555,26 @@ fn upload_steps(remote: &str, path: &str, local_paths: &[String]) -> Result<Vec<
 }
 
 #[tauri::command]
+pub fn local_items(paths: Vec<String>) -> Vec<LocalItem> {
+    paths
+        .iter()
+        .map(|path| {
+            let local_path = Path::new(path);
+            let metadata = fs::metadata(local_path).ok();
+            let is_dir = metadata.as_ref().is_some_and(fs::Metadata::is_dir);
+            LocalItem {
+                name: local_path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| path.clone()),
+                is_dir,
+                size: metadata.filter(|_| !is_dir).map(|metadata| metadata.len()),
+            }
+        })
+        .collect()
+}
+
+#[tauri::command]
 pub async fn start_transfer(
     app: AppHandle,
     state: State<'_, TransferState>,
@@ -558,8 +596,8 @@ pub async fn start_transfer(
         return Err("Nothing to transfer.".to_string());
     }
     let mut active = state.active.lock().unwrap();
-    if active.is_some() {
-        return Err("Another upload or download is still running.".to_string());
+    if active.iter().any(|active| active.kind == request.kind) {
+        return Err(format!("Another {} is still running.", request.kind));
     }
     if state.editing.load(Ordering::SeqCst) {
         return Err("Wait for the delete or rename to finish first.".to_string());
@@ -567,8 +605,9 @@ pub async fn start_transfer(
     let id = state.next_id.fetch_add(1, Ordering::SeqCst) + 1;
     let child = Arc::new(Mutex::new(None));
     let cancelled = Arc::new(AtomicBool::new(false));
-    *active = Some(ActiveTransfer {
+    active.push(ActiveTransfer {
         id,
+        kind: request.kind.clone(),
         child: child.clone(),
         cancelled: cancelled.clone(),
     });
@@ -579,7 +618,7 @@ pub async fn start_transfer(
         id,
         kind: request.kind.clone(),
         status: "success",
-        message: String::new(),
+        errors: Vec::new(),
         count,
         completed: 0,
         failed: 0,
@@ -594,7 +633,7 @@ pub async fn start_transfer(
 
 fn run_transfer(
     app: AppHandle,
-    slot: Arc<Mutex<Option<ActiveTransfer>>>,
+    slot: Arc<Mutex<Vec<ActiveTransfer>>>,
     steps: Vec<Step>,
     child_slot: Arc<Mutex<Option<Child>>>,
     cancelled: Arc<AtomicBool>,
@@ -630,7 +669,7 @@ fn run_transfer(
         let mut child = match command.spawn() {
             Ok(child) => child,
             Err(error) => {
-                finished.message = spawn_error(error);
+                finished.errors.push(spawn_error(error));
                 finished.failed = count - index;
                 break;
             }
@@ -674,11 +713,11 @@ fn run_transfer(
             finished.completed += 1;
         } else {
             finished.failed += 1;
-            finished.message = if last_error.is_empty() {
+            finished.errors.push(if last_error.is_empty() {
                 format!("Couldn't transfer {}.", step.name)
             } else {
                 format!("{}: {last_error}", step.name)
-            };
+            });
         }
     }
 
@@ -689,37 +728,25 @@ fn run_transfer(
     } else {
         "success"
     };
-    {
-        let mut active = slot.lock().unwrap();
-        if active
-            .as_ref()
-            .is_some_and(|active| active.id == finished.id)
-        {
-            *active = None;
-        }
-    }
+    slot.lock()
+        .unwrap()
+        .retain(|active| active.id != finished.id);
     let _ = app.emit("transfer-finished", finished);
 }
 
 #[tauri::command]
-pub fn cancel_transfer(state: State<'_, TransferState>) -> bool {
+pub fn cancel_transfer(state: State<'_, TransferState>, kind: String) -> bool {
     let active = state.active.lock().unwrap();
-    let Some(active) = active.as_ref() else {
-        return false;
-    };
-    active.cancelled.store(true, Ordering::SeqCst);
-    if let Some(child) = active.child.lock().unwrap().as_mut() {
-        let _ = child.kill();
+    let found = active.iter().find(|active| active.kind == kind);
+    if let Some(transfer) = found {
+        transfer.cancel();
     }
-    true
+    found.is_some()
 }
 
 pub fn cancel_active(state: &TransferState) {
-    if let Some(active) = state.active.lock().unwrap().as_ref() {
-        active.cancelled.store(true, Ordering::SeqCst);
-        if let Some(child) = active.child.lock().unwrap().as_mut() {
-            let _ = child.kill();
-        }
+    for transfer in state.active.lock().unwrap().iter() {
+        transfer.cancel();
     }
 }
 
@@ -840,6 +867,26 @@ mod tests {
         );
         assert_eq!(friendly_error("permission denied"), "Permission denied");
         assert_eq!(friendly_error(""), "");
+    }
+
+    #[test]
+    fn local_items_know_their_size() {
+        let dir = std::env::temp_dir().join(format!("glasswing-items-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("a.txt");
+        fs::write(&file, "hello").unwrap();
+        let items = local_items(vec![
+            file.to_string_lossy().into_owned(),
+            dir.to_string_lossy().into_owned(),
+            dir.join("gone.txt").to_string_lossy().into_owned(),
+        ]);
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            (items[0].name.as_str(), items[0].is_dir, items[0].size),
+            ("a.txt", false, Some(5))
+        );
+        assert!(items[1].is_dir && items[1].size.is_none());
+        assert!(!items[2].is_dir && items[2].size.is_none());
     }
 
     #[test]
