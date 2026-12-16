@@ -34,7 +34,7 @@ fn args(parts: &[&str]) -> Vec<String> {
     parts.iter().map(|part| part.to_string()).collect()
 }
 
-fn clean_error(stderr: &str, fallback: &str) -> String {
+pub(crate) fn clean_error(stderr: &str, fallback: &str) -> String {
     stderr
         .lines()
         .rev()
@@ -93,7 +93,7 @@ async fn read_remote_entries() -> Result<Vec<RemoteEntry>, String> {
     Ok(entries)
 }
 
-async fn configured_remote(name: &str) -> Result<String, String> {
+pub(crate) async fn configured_remote(name: &str) -> Result<String, String> {
     let name = name.trim();
     if name.is_empty() {
         return Err("Remote name is required.".to_string());
