@@ -1,6 +1,9 @@
+mod browse;
 mod history;
 mod remotes;
 mod saved_jobs;
+mod updates;
+mod window_state;
 
 use std::io::{BufRead, BufReader, Read};
 use std::process::{Child, Command, Stdio};
@@ -114,8 +117,50 @@ struct StopResult {
     stopped: bool,
 }
 
+#[cfg(unix)]
+fn rclone_program() -> std::ffi::OsString {
+    use std::path::PathBuf;
+    use std::sync::OnceLock;
+    static PROGRAM: OnceLock<std::ffi::OsString> = OnceLock::new();
+    PROGRAM
+        .get_or_init(|| {
+            let on_path = std::env::var_os("PATH").is_some_and(|path| {
+                std::env::split_paths(&path).any(|dir| dir.join("rclone").is_file())
+            });
+            if on_path {
+                return "rclone".into();
+            }
+            let home = std::env::var_os("HOME").map(PathBuf::from);
+            let mut candidates: Vec<PathBuf> = Vec::new();
+            if let Some(home) = home {
+                candidates.push(home.join(".local/bin/rclone"));
+                candidates.push(home.join("bin/rclone"));
+            }
+            for dir in [
+                "/usr/local/bin",
+                "/usr/bin",
+                "/snap/bin",
+                "/opt/homebrew/bin",
+                "/home/linuxbrew/.linuxbrew/bin",
+            ] {
+                candidates.push(PathBuf::from(dir).join("rclone"));
+            }
+            candidates
+                .into_iter()
+                .find(|candidate| candidate.is_file())
+                .map(PathBuf::into_os_string)
+                .unwrap_or_else(|| "rclone".into())
+        })
+        .clone()
+}
+
+#[cfg(not(unix))]
+fn rclone_program() -> std::ffi::OsString {
+    "rclone".into()
+}
+
 pub(crate) fn rclone_command() -> Command {
-    let mut command = Command::new("rclone");
+    let mut command = Command::new(rclone_program());
     command.stdin(Stdio::null());
     #[cfg(windows)]
     {
@@ -194,6 +239,21 @@ async fn pick_folder(app: AppHandle) -> Option<String> {
         .blocking_pick_folder()
         .and_then(|path| path.into_path().ok())
         .map(|path| path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+async fn pick_files(app: AppHandle) -> Vec<String> {
+    let mut dialog = app.dialog().file();
+    if let Some(window) = main_window(&app) {
+        dialog = dialog.set_parent(&window);
+    }
+    dialog
+        .blocking_pick_files()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|path| path.into_path().ok())
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect()
 }
 
 fn collect_output<R: Read + Send + 'static>(
@@ -452,15 +512,31 @@ fn stop_job(state: State<'_, AppState>) -> StopResult {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+#[cfg(target_os = "linux")]
+fn prepare_linux_webview() {
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none()
+        && std::path::Path::new("/proc/driver/nvidia").exists()
+    {
+        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
+}
+
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    prepare_linux_webview();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
+        .manage(window_state::WindowState::default())
+        .manage(browse::TransferState::default())
+        .manage(updates::UpdateState::default())
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {
                 let version = app.package_info().version.to_string();
                 let _ = window.set_title(&format!("Glasswing v{version}"));
+                window_state::restore(&window);
             }
+            updates::clean_up(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -468,6 +544,13 @@ pub fn run() {
             get_rclone_version,
             list_remotes,
             pick_folder,
+            pick_files,
+            browse::list_dir,
+            browse::start_transfer,
+            browse::cancel_transfer,
+            browse::show_in_folder,
+            browse::delete_entries,
+            browse::rename_entry,
             start_job,
             stop_job,
             remotes::get_config_path,
@@ -488,12 +571,19 @@ pub fn run() {
             history::get_run_log,
             history::delete_run,
             history::clear_runs,
+            updates::check_app_update,
+            updates::download_app_update,
+            updates::install_app_update,
+            updates::open_release_page,
+            updates::check_rclone_update,
+            updates::update_rclone,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Glasswing")
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 app.state::<AppState>().stop_active_job();
+                browse::cancel_active(&app.state::<browse::TransferState>());
             }
         });
 }

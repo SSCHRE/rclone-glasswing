@@ -22,8 +22,8 @@
     "alternateName": "Glasswing rclone GUI",
     "description": "A free, open-source desktop GUI for rclone. Copy, sync, move and bisync cloud storage like Google Drive, OneDrive, Dropbox and S3, with saved jobs and run history.",
     "applicationCategory": "UtilitiesApplication",
-    "operatingSystem": "Windows",
-    "softwareVersion": "0.1.0",
+    "operatingSystem": "Windows, Linux",
+    "softwareVersion": "0.2.0",
     "license": "https://opensource.org/licenses/MIT",
     "isAccessibleForFree": true,
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
@@ -38,7 +38,7 @@
       { "@type": "Question", "name": "Do I need rclone installed?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Glasswing is a GUI on top of rclone, it doesn't replace it. Install rclone from rclone.org first and make sure it's on your PATH." } },
       { "@type": "Question", "name": "Does Glasswing store my passwords or tokens?", "acceptedAnswer": { "@type": "Answer", "text": "No. It uses your normal rclone config file on your own PC. Saved jobs and run history only hold paths, flags and log output." } },
       { "@type": "Question", "name": "Which cloud providers does it work with?", "acceptedAnswer": { "@type": "Answer", "text": "Anything rclone supports: Google Drive, OneDrive, Dropbox, Amazon S3, Backblaze B2, pCloud, Mega, SFTP, WebDAV and 70+ more." } },
-      { "@type": "Question", "name": "Which operating systems are supported?", "acceptedAnswer": { "@type": "Answer", "text": "Windows for now. macOS and Linux builds are planned." } }
+      { "@type": "Question", "name": "Which operating systems are supported?", "acceptedAnswer": { "@type": "Answer", "text": "Windows and Linux. macOS builds are planned." } }
     ]
   }
   </script>
@@ -924,10 +924,10 @@
           <img src="assets/icon.png" alt="Glasswing icon" width="68" height="68" />
           <h1>Glasswing</h1>
         </div>
-        <p class="hero-lead">A free <strong>rclone GUI</strong> for Windows.</p>
+        <p class="hero-lead">A free <strong>rclone GUI</strong> for Windows and Linux.</p>
         <p class="hero-sub">Copy, sync, move and bisync your Google Drive, OneDrive, Dropbox, S3 or whatever else rclone talks to, without having to remember which flag does what. This is a Rust rewrite of a previously Electron based application.</p>
         <div class="actions">
-          <small>MIT licensed · Windows installer (.msi or setup .exe), about 2 MB</small>
+          <small>MIT licensed · Windows (.msi or setup .exe) and Linux (.deb, .rpm or AppImage)</small>
         </div>
         <div class="hero-figure">
           <figure class="shot">
@@ -1039,7 +1039,7 @@ INFO  : VID_4170.mp4: Copied (new)</span></pre>
           </div>
           <div class="bit">
             <h3>Small and fast</h3>
-            <p>A native Rust backend on top of the WebView that's already on your PC. No bundled browser, the installer is under 2 MB.</p>
+            <p>A native Rust backend on top of the WebView your system already has. No bundled browser, so the Windows installer is about 2 MB.</p>
           </div>
         </div>
       </div>
@@ -1066,9 +1066,11 @@ INFO  : VID_4170.mp4: Copied (new)</span></pre>
           <li><span class="log-what">Remotes</span><a href="#what">done</a><span>Remote manager with browser sign-in, reconnect and the config wizard</span></li>
           <li><span class="log-what">Saved jobs</span><a href="#what">done</a><span>Name a job and run it again in two clicks</span></li>
           <li><span class="log-what">History</span><a href="#what">done</a><span>Every run with stats, details, logs and Load job</span></li>
-          <li><span class="log-what">Appearance</span><a href="#what">done</a><span>Text size from 80 to 130%</span></li>
-          <li><span class="log-what">Next up</span><a href="#not-yet">soon</a><span>Browse, Catppuccin theme and Linux support</span></li>
-          <li><span class="log-what">Next up</span><a href="#not-yet">soon</a><span>Automatic update check/install (App AND rclone)</span></li>
+          <li><span class="log-what">Appearance</span><a href="#what">done</a><span>Text size from 80 to 130%, the Catppuccin theme (Latte or Mocha), and the window remembers its size</span></li>
+          <li><span class="log-what">Browse</span><a href="#what">done</a><span>Browse any remote, download and upload with live progress, rename and delete with a right click. Folders you visited open instantly</span></li>
+          <li><span class="log-what">Linux</span><a href="#faq">done</a><span>.deb, .rpm and AppImage builds next to the Windows ones</span></li>
+          <li><span class="log-what">Updates</span><a href="#what">done</a><span>Checks for new versions of Glasswing and rclone, and installs them from inside the app</span></li>
+          <li><span class="log-what">Next up</span><a href="#not-yet">soon</a><span>Scheduled jobs, Storage and the rest of the list below</span></li>
         </ul>
       </div>
     </section>
@@ -1078,7 +1080,7 @@ INFO  : VID_4170.mp4: Copied (new)</span></pre>
         <h2>Getting started</h2>
         <ol class="steps">
           <li><strong>Install rclone</strong><span>Grab it from <a href="https://rclone.org/install/">rclone.org</a>. If <code>rclone version</code> works in a terminal you're good.</span></li>
-          <li><strong>Download Glasswing</strong><span>From the releases page. There's an .msi and a setup .exe for Windows.</span></li>
+          <li><strong>Download Glasswing</strong><span>From the releases page. There's an .msi and a setup .exe for Windows, and a .deb, .rpm and AppImage for Linux.</span></li>
           <li><strong>Add a remote (or don't)</strong><span>If you already use rclone, your remotes just show up. Otherwise open Manage remotes and add one.</span></li>
         </ol>
       </div>
@@ -1087,13 +1089,13 @@ INFO  : VID_4170.mp4: Copied (new)</span></pre>
     <section id="not-yet">
       <div class="narrow">
         <h2>What it doesn't do (yet)</h2>
-        <p class="muted">Being honest here so you don't download it for the wrong reasons. These were in the old version and are coming back, but aren't in 0.1:</p>
+        <p class="muted">Being honest here so you don't download it for the wrong reasons. These were in the old version and are coming back, but aren't in 0.2:</p>
         <ul class="not-yet">
           <li>Scheduled jobs and running from the tray</li>
-          <li>Browse (previews, uploads, split screen) and the Storage dashboard</li>
+          <li>Previews, search and split screen in Browse, and the Storage dashboard</li>
           <li>Private vaults, mounting a remote as a drive and serving remotes</li>
-          <li>Bandwidth limits from the sidebar (the <code>--bwlimit</code> flag works fine in the meantime), themes and self-updates</li>
-          <li>macOS and Linux builds</li>
+          <li>Bandwidth limits from the sidebar (the <code>--bwlimit</code> flag works fine in the meantime), and the Bootstrap, Pico and Classic themes</li>
+          <li>macOS builds</li>
           <li>It doesn't install rclone for you, you need that first.</li>
         </ul>
       </div>
@@ -1119,12 +1121,12 @@ INFO  : VID_4170.mp4: Copied (new)</span></pre>
           <p>Anything rclone supports: Google Drive, OneDrive, Dropbox, Amazon S3, Backblaze B2, pCloud, Mega, SFTP, WebDAV and <a href="https://rclone.org/overview/">MANY MORE</a>.</p>
         </details>
         <details>
-          <summary>What happened to Browse, vaults and the rest?</summary>
-          <p>Glasswing 0.1 is a ground-up rewrite in Rust and Tauri, so it's smaller and faster than the old Electron version. Features are being added back one by one, see <a href="#not-yet">what it doesn't do yet</a>. Your saved jobs and run history from the old version carry over automatically.</p>
+          <summary>What happened to vaults, Storage and the rest?</summary>
+          <p>Glasswing 0.2 is a ground-up rewrite in Rust and Tauri, so it's smaller and faster than the old Electron version. Features are being added back one by one, see <a href="#not-yet">what it doesn't do yet</a>. Your saved jobs and run history from the old version carry over automatically.</p>
         </details>
         <details>
           <summary>Which operating systems are supported?</summary>
-          <p>Windows for now. Tauri runs on macOS and Linux too, so builds for those are planned.</p>
+          <p>Windows and Linux. Tauri runs on macOS too, so builds for that are planned.</p>
         </details>
         <details>
           <summary>Found a bug or have an idea?</summary>

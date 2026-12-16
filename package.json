@@ -1,6 +1,6 @@
 {
   "name": "glasswing",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Glasswing — a Tauri based Rclone GUI with a live job dashboard and modern UI.",
   "private": true,
   "scripts": {
@@ -9,7 +9,8 @@
     "dev": "tauri dev",
     "build": "tauri build",
     "build:debug": "tauri build --debug --no-bundle",
-    "build:installer": "tauri build --bundles nsis,msi"
+    "build:installer": "tauri build --bundles nsis,msi",
+    "build:linux": "tauri build --bundles deb,rpm,appimage"
   },
   "author": "",
   "license": "MIT",

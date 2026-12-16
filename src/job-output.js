@@ -136,24 +136,36 @@ class JobOutputPanel {
     this.renderQueued = false;
     this.rawLogDirty = false;
 
-    this.toggleRawLogButton.addEventListener("click", () => {
-      this.showRawLog = !this.showRawLog;
-      this.rawLog.classList.toggle("hidden", !this.showRawLog);
-      this.rawLog.setAttribute("aria-hidden", String(!this.showRawLog));
-      this.toggleRawLogButton.querySelector(".toggle-raw-log-label").textContent = this.showRawLog ? "Hide raw log" : "Show raw log";
-      this.toggleRawLogButton.classList.toggle("is-active", this.showRawLog);
-      if (this.showRawLog) {
-        this.rawLog.textContent = this.rawText;
-        this.rawLogDirty = false;
-        this.rawLog.scrollTop = this.rawLog.scrollHeight;
-        this.rawLog.scrollIntoView({ block: "nearest", behavior: reducedMotion.matches ? "auto" : "smooth" });
-      }
-    });
+    this.running = false;
+    this.toggleRawLogButton.addEventListener("click", () => this.setRawLogVisible(!this.showRawLog));
+    this.updateRawLogButton();
+  }
+
+  setRawLogVisible(visible) {
+    this.showRawLog = visible;
+    this.rawLog.classList.toggle("hidden", !visible);
+    this.rawLog.setAttribute("aria-hidden", String(!visible));
+    this.toggleRawLogButton.querySelector(".toggle-raw-log-label").textContent = visible ? "Hide raw log" : "Show raw log";
+    this.toggleRawLogButton.classList.toggle("is-active", visible);
+    this.updateRawLogButton();
+    if (visible) {
+      this.rawLog.textContent = this.rawText;
+      this.rawLogDirty = false;
+      this.rawLog.scrollTop = this.rawLog.scrollHeight;
+      this.rawLog.scrollIntoView({ block: "nearest", behavior: reducedMotion.matches ? "auto" : "smooth" });
+    }
+  }
+
+  updateRawLogButton() {
+    this.toggleRawLogButton.disabled = !this.running && !this.showRawLog;
   }
 
   clear() {
     this.resetState();
     this.setIdle();
+    if (!this.running) {
+      this.setRawLogVisible(false);
+    }
   }
 
   resetState() {
@@ -196,6 +208,8 @@ class JobOutputPanel {
 
   startJob({ operation, source, destination }) {
     this.resetState();
+    this.running = true;
+    this.updateRawLogButton();
     this.idle.classList.add("hidden");
     this.dashboard.classList.remove("hidden");
     this.jobBanner.className = "job-banner is-running";
@@ -213,6 +227,8 @@ class JobOutputPanel {
   }
 
   finishJob({ success, message, cancelled }) {
+    this.running = false;
+    this.updateRawLogButton();
     this.speedGraph?.finish();
     this.progressSection?.classList.remove("is-active");
     this.progressEta.textContent = this.startedAt ? `Took ${formatElapsed(Date.now() - this.startedAt)}` : "";

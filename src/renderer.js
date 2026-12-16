@@ -1,3 +1,11 @@
+window.addEventListener("contextmenu", (event) => event.preventDefault(), { capture: true });
+
+if (!navigator.userAgent.includes("Windows")) {
+  for (const id of ["source", "destination"]) {
+    document.getElementById(id).placeholder = "remote:folder or /path/to/folder";
+  }
+}
+
 const operationHints = {
   copy: { text: "Copy adds or updates files in the destination." },
   sync: {
@@ -218,6 +226,7 @@ async function loadRemotes({ showFeedback = false } = {}) {
   try {
     remotes = await window.rcloneGui.listRemotes();
     fillRemotePicker();
+    window.Browse?.setRemotes(remotes);
     const countLabel = `${remotes.length} remote${remotes.length === 1 ? "" : "s"}`;
     if (showFeedback) {
       showPopup({ title: "Remotes reloaded", message: `Loaded ${countLabel}.`, type: "success" });
@@ -287,6 +296,11 @@ function showView(name) {
   } else {
     window.RunHistory?.hide();
   }
+  if (name === "browse") {
+    window.Browse?.show();
+  } else {
+    window.Browse?.hide();
+  }
 }
 
 window.addEventListener("resize", () => moveNavIndicator({ animate: false }));
@@ -332,6 +346,75 @@ function stepTextSize(direction) {
     applyTextSize(next);
   }
 }
+
+const THEMES = ["glass", "catppuccin"];
+const THEME_KEY = "glasswing.theme";
+const themeOptions = [...document.querySelectorAll("[data-theme-option]")];
+
+function currentTheme() {
+  return THEMES.includes(document.documentElement.dataset.theme) ? document.documentElement.dataset.theme : "glass";
+}
+
+function renderThemeOptions() {
+  const theme = currentTheme();
+  for (const option of themeOptions) {
+    const checked = option.dataset.themeOption === theme;
+    option.setAttribute("aria-checked", String(checked));
+    option.tabIndex = checked ? 0 : -1;
+  }
+}
+
+function revealTheme(swap, origin) {
+  const rect = origin.getBoundingClientRect();
+  const x = rect.left + 22;
+  const y = rect.top + rect.height / 2;
+  const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+  const transition = document.startViewTransition(swap);
+  transition.ready
+    .then(() => {
+      document.documentElement.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+        { duration: 450, easing: "cubic-bezier(0.65, 0, 0.35, 1)", pseudoElement: "::view-transition-new(root)" },
+      );
+    })
+    .catch(() => {});
+}
+
+function applyTheme(next, origin) {
+  const theme = THEMES.includes(next) ? next : "glass";
+  if (theme === currentTheme()) {
+    return;
+  }
+  const swap = () => {
+    document.documentElement.dataset.theme = theme;
+    renderThemeOptions();
+  };
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (origin && document.startViewTransition && !reduced) {
+    revealTheme(swap, origin);
+  } else {
+    swap();
+  }
+  try {
+    localStorage.setItem(THEME_KEY, theme);
+  } catch {}
+}
+
+for (const option of themeOptions) {
+  option.addEventListener("click", () => applyTheme(option.dataset.themeOption, option));
+  option.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") {
+      return;
+    }
+    event.preventDefault();
+    const step = event.key === "ArrowDown" ? 1 : -1;
+    const next = themeOptions[(themeOptions.indexOf(option) + step + themeOptions.length) % themeOptions.length];
+    next.focus();
+    applyTheme(next.dataset.themeOption, next);
+  });
+}
+
+renderThemeOptions();
 
 function setAppearanceOpen(open) {
   elements.appearancePopover.classList.toggle("hidden", !open);
