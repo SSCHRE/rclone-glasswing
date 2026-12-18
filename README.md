@@ -168,11 +168,12 @@ Rewrite from Electron to Rust/Tauri, adding the old features back one by one:
 - [x] Custom rclone arguments
 - [x] Remote management UI
 - [x] Text size setting
-- [ ] Saved jobs
-- [ ] Scheduled jobs
-- [ ] Run/job history
+- [x] Linux build
+- [x] Saved jobs
+- [x] Browse remotes (previews, upload, split screen, bookmarks, search…)
+- [x] Run/job history
 - [ ] Cloud migration wizard
-- [ ] Browse remotes (previews, upload, split screen, bookmarks, search…)
+- [ ] Scheduled jobs
 - [ ] Storage overview
 - [ ] Vault wizard (rclone crypt)
 - [ ] Mount a remote
