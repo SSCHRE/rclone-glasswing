@@ -388,6 +388,7 @@ function applyTheme(next, origin) {
   const swap = () => {
     document.documentElement.dataset.theme = theme;
     renderThemeOptions();
+    syncWindowTheme();
   };
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (origin && document.startViewTransition && !reduced) {
@@ -415,6 +416,53 @@ for (const option of themeOptions) {
 }
 
 renderThemeOptions();
+
+const TITLEBAR_KEY = "glasswing.titlebar";
+const titlebarToggle = document.getElementById("custom-titlebar");
+
+function syncWindowTheme() {
+  const dark = !titlebarToggle.checked && currentTheme() === "glass";
+  window.rcloneGui?.setWindowTheme(dark ? "dark" : null).catch(() => {});
+}
+
+function showTitlebar(custom) {
+  titlebarToggle.checked = custom;
+  document.documentElement.classList.toggle("has-system-titlebar", !custom);
+  try {
+    localStorage.setItem(TITLEBAR_KEY, custom ? "custom" : "system");
+  } catch {}
+  syncWindowTheme();
+}
+
+titlebarToggle.addEventListener("change", async () => {
+  const custom = titlebarToggle.checked;
+  titlebarToggle.disabled = true;
+  try {
+    await window.rcloneGui.setCustomTitlebar(custom);
+    showTitlebar(custom);
+  } catch (error) {
+    showTitlebar(!custom);
+    showPopup({ title: "Couldn't change the title bar", message: error.message, type: "error" });
+  }
+  titlebarToggle.disabled = false;
+});
+
+window.rcloneGui
+  ?.getCustomTitlebar()
+  .then(showTitlebar)
+  .catch(() => {});
+
+window.usePathInJob = (target, path) => {
+  const input = elements[target];
+  if (input.disabled) {
+    window.Toast.show({ title: "A job is still running", text: "Wait until it's done to change the form.", tone: "info" });
+    return;
+  }
+  input.value = path;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  showView("jobs");
+  window.Toast.show({ title: target === "source" ? "Source set" : "Destination set", text: path });
+};
 
 function setAppearanceOpen(open) {
   elements.appearancePopover.classList.toggle("hidden", !open);

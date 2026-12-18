@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::HashSet;
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -9,7 +10,9 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use tauri::{AppHandle, Emitter, State};
 
+use crate::open_copy::{copy_of, write_stamp};
 use crate::remotes::{clean_error, configured_remote};
+use crate::scans::{blocking, ScanState};
 use crate::{rclone_command, spawn_error};
 
 const TRANSFER_FLAGS: [&str; 7] = [
@@ -64,6 +67,30 @@ pub struct TransferRequest {
     local_dir: Option<String>,
     #[serde(default)]
     local_paths: Vec<String>,
+    #[serde(default)]
+    destination: Option<Destination>,
+    #[serde(default)]
+    files: Vec<String>,
+    #[serde(default)]
+    overwrite: bool,
+    #[serde(default)]
+    size: Option<u64>,
+    #[serde(default)]
+    mod_time: String,
+}
+
+#[derive(Deserialize)]
+pub struct Destination {
+    remote: String,
+    path: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalItem {
+    name: String,
+    is_dir: bool,
+    size: Option<u64>,
 }
 
 #[derive(Serialize)]
@@ -93,7 +120,7 @@ struct TransferFinished {
     id: u64,
     kind: String,
     status: &'static str,
-    message: String,
+    errors: Vec<String>,
     count: usize,
     completed: usize,
     failed: usize,
@@ -102,36 +129,79 @@ struct TransferFinished {
     local_dir: Option<String>,
 }
 
+#[derive(Default)]
 struct Step {
     name: String,
+    command: &'static str,
+    flags: Vec<String>,
     source: String,
     destination: String,
-    is_dir: bool,
     partial_dir: Option<PathBuf>,
     remote_folder: Option<String>,
+    _list: Option<ListFile>,
+    opened: Option<OpenedCopy>,
+}
+
+struct ListFile(PathBuf);
+
+impl Drop for ListFile {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+struct OpenedCopy {
+    dir: PathBuf,
+    size: Option<u64>,
+    modified: String,
+}
+
+impl Step {
+    fn clean_up(&self) {
+        if let Some(dir) = &self.partial_dir {
+            let name = Path::new(&self.destination)
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            remove_partials(dir, &name);
+        }
+        if let Some(folder) = &self.remote_folder {
+            remove_remote_partial(folder, &self.name);
+        }
+    }
 }
 
 struct ActiveTransfer {
     id: u64,
+    kind: String,
     child: Arc<Mutex<Option<Child>>>,
     cancelled: Arc<AtomicBool>,
 }
 
+impl ActiveTransfer {
+    fn cancel(&self) {
+        self.cancelled.store(true, Ordering::SeqCst);
+        if let Some(child) = self.child.lock().unwrap().as_mut() {
+            let _ = child.kill();
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct TransferState {
-    active: Arc<Mutex<Option<ActiveTransfer>>>,
+    active: Arc<Mutex<Vec<ActiveTransfer>>>,
     next_id: AtomicU64,
     editing: AtomicBool,
 }
 
 impl TransferState {
     pub fn is_active(&self) -> bool {
-        self.active.lock().unwrap().is_some() || self.editing.load(Ordering::SeqCst)
+        !self.active.lock().unwrap().is_empty() || self.editing.load(Ordering::SeqCst)
     }
 
     fn start_editing(&self) -> Result<EditGuard<'_>, String> {
         let active = self.active.lock().unwrap();
-        if active.is_some() {
+        if !active.is_empty() {
             return Err("Wait for the upload or download to finish first.".to_string());
         }
         if self.editing.swap(true, Ordering::SeqCst) {
@@ -182,6 +252,18 @@ fn join(path: &str, name: &str) -> String {
 
 fn valid_name(name: &str) -> bool {
     !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\'])
+}
+
+fn valid_item(path: &str) -> bool {
+    path.split('/').all(valid_name)
+}
+
+fn base_name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+fn parent(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(parent, _)| parent)
 }
 
 fn parse_listing(stdout: &str) -> Result<Vec<BrowseEntry>, String> {
@@ -277,7 +359,7 @@ fn remove_partials(dir: &Path, name: &str) {
     }
 }
 
-fn friendly_error(line: &str) -> String {
+pub(crate) fn friendly_error(line: &str) -> String {
     let mut text = line.trim();
     let bytes = text.as_bytes();
     if bytes.len() > 20
@@ -331,41 +413,51 @@ fn remove_remote_partial(folder: &str, name: &str) {
 }
 
 #[tauri::command]
-pub async fn list_dir(remote: String, path: String) -> Result<Listing, String> {
+pub async fn list_dir(
+    scans: State<'_, ScanState>,
+    id: String,
+    remote: String,
+    path: String,
+) -> Result<Listing, String> {
+    let ticket = scans.begin(&id)?;
     let remote = configured_remote(&remote).await?;
     let path = clean_path(&path);
     let target = format!("{remote}:{path}");
-    let args = vec![
-        "lsjson".to_string(),
-        "--max-depth".to_string(),
-        "1".to_string(),
-        "--no-mimetype".to_string(),
-        target.clone(),
-    ];
-    let output = tauri::async_runtime::spawn_blocking(move || {
-        rclone_command()
-            .args(&args)
-            .stderr(Stdio::piped())
-            .output()
-            .map_err(spawn_error)
+    let entries = blocking(move || {
+        let mut output = String::new();
+        let args = ["lsjson", "--max-depth", "1", "--no-mimetype", &target];
+        let finished = ticket.run(&args, |line| {
+            output.push_str(line);
+            true
+        })?;
+        if finished.cancelled {
+            return Err("Stopped loading this folder.".to_string());
+        }
+        if !finished.success {
+            return Err(finished.message(&format!("Couldn't open {target}.")));
+        }
+        parse_listing(&output)
     })
-    .await
-    .map_err(|error| error.to_string())??;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        let message = friendly_error(&clean_error(&stderr, ""));
-        return Err(if message.is_empty() {
-            format!("Couldn't open {target}.")
-        } else {
-            message
-        });
-    }
-    let entries = parse_listing(&String::from_utf8_lossy(&output.stdout))?;
+    .await?;
     Ok(Listing {
         remote,
         path,
         entries,
     })
+}
+
+#[tauri::command]
+pub async fn create_folder(remote: String, path: String, name: String) -> Result<(), String> {
+    let remote = configured_remote(&remote).await?;
+    if !valid_name(&name) {
+        return Err("A name can't be empty or contain / or \\.".to_string());
+    }
+    let target = format!("{remote}:{}", join(&clean_path(&path), &name));
+    run_edit(
+        vec!["mkdir".to_string(), target],
+        "rclone couldn't make this folder.",
+    )
+    .await
 }
 
 async fn run_edit(args: Vec<String>, fallback: &str) -> Result<(), String> {
@@ -394,7 +486,7 @@ pub async fn delete_entries(
 ) -> Result<DeleteResult, String> {
     let remote = configured_remote(&remote).await?;
     let path = clean_path(&path);
-    if items.is_empty() || items.iter().any(|item| !valid_name(&item.name)) {
+    if items.is_empty() || items.iter().any(|item| !valid_item(&item.name)) {
         return Err("That name can't be deleted from here.".to_string());
     }
     let _guard = state.start_editing()?;
@@ -459,13 +551,14 @@ async fn move_entry(is_dir: bool, source: &str, destination: &str) -> Result<(),
 #[tauri::command]
 pub async fn rename_entry(
     state: State<'_, TransferState>,
+    scans: State<'_, ScanState>,
     remote: String,
     path: String,
     name: String,
     new_name: String,
 ) -> Result<(), String> {
     let _guard = state.start_editing()?;
-    let listing = list_dir(remote, path).await?;
+    let listing = list_dir(scans, "rename".to_string(), remote, path).await?;
     let is_dir = check_rename(&listing.entries, &name, &new_name)?;
     let target = |name: &str| format!("{}:{}", listing.remote, join(&listing.path, name));
     let (source, destination) = (target(&name), target(&new_name));
@@ -491,22 +584,159 @@ fn download_steps(
     if !dir.is_dir() {
         return Err("Pick a folder to download to.".to_string());
     }
+    let names = separate_names(items);
     items
         .iter()
-        .map(|item| {
-            if !valid_name(&item.name) {
+        .zip(names)
+        .map(|(item, name)| {
+            if !valid_item(&item.name) {
                 return Err(format!("\"{}\" isn't a valid name.", item.name));
             }
             Ok(Step {
-                name: item.name.clone(),
+                command: if item.is_dir { "copy" } else { "copyto" },
                 source: format!("{remote}:{}", join(path, &item.name)),
-                destination: dir.join(&item.name).to_string_lossy().into_owned(),
-                is_dir: item.is_dir,
+                destination: dir.join(&name).to_string_lossy().into_owned(),
                 partial_dir: (!item.is_dir).then(|| dir.clone()),
-                remote_folder: None,
+                name,
+                ..Step::default()
             })
         })
         .collect()
+}
+
+fn separate_names(items: &[DownloadItem]) -> Vec<String> {
+    let mut used = HashSet::new();
+    items
+        .iter()
+        .map(|item| {
+            let name = base_name(&item.name);
+            let (stem, extension) = match name.rsplit_once('.') {
+                Some((stem, _)) if !item.is_dir && !stem.is_empty() => name.split_at(stem.len()),
+                _ => (name, ""),
+            };
+            let mut unique = name.to_string();
+            let mut number = 2;
+            while !used.insert(unique.to_lowercase()) {
+                unique = format!("{stem} ({number}){extension}");
+                number += 1;
+            }
+            unique
+        })
+        .collect()
+}
+
+fn across_steps(
+    moving: bool,
+    (remote, path): (&str, &str),
+    items: &[DownloadItem],
+    (to_remote, to_path): (&str, &str),
+) -> Result<Vec<Step>, String> {
+    let mut names = HashSet::new();
+    items
+        .iter()
+        .map(|item| {
+            if !valid_item(&item.name) {
+                return Err(format!("\"{}\" isn't a valid name.", item.name));
+            }
+            let name = base_name(&item.name).to_string();
+            if !names.insert(name.to_lowercase()) {
+                return Err(format!(
+                    "More than one of these is called \"{name}\", so one would replace the other."
+                ));
+            }
+            let from = join(path, &item.name);
+            if remote == to_remote {
+                if parent(&from) == to_path {
+                    return Err(format!("\"{name}\" is already in that folder."));
+                }
+                if item.is_dir && (to_path == from || to_path.starts_with(&format!("{from}/"))) {
+                    return Err(format!("\"{name}\" can't go inside itself."));
+                }
+            }
+            let flags: &[&str] = match (moving, item.is_dir) {
+                (true, true) => &["--create-empty-src-dirs", "--delete-empty-src-dirs"],
+                (false, true) => &["--create-empty-src-dirs"],
+                _ => &[],
+            };
+            Ok(Step {
+                command: match (moving, item.is_dir) {
+                    (true, true) => "move",
+                    (true, false) => "moveto",
+                    (false, true) => "copy",
+                    (false, false) => "copyto",
+                },
+                flags: flags.iter().map(|flag| flag.to_string()).collect(),
+                source: format!("{remote}:{from}"),
+                destination: format!("{to_remote}:{}", join(to_path, &name)),
+                remote_folder: (!item.is_dir).then(|| format!("{to_remote}:{to_path}")),
+                name,
+                ..Step::default()
+            })
+        })
+        .collect()
+}
+
+fn files_step(
+    source: String,
+    destination: String,
+    files: &[String],
+    overwrite: bool,
+    id: u64,
+) -> Result<Step, String> {
+    if files.iter().any(|file| file.contains(['\n', '\r'])) {
+        return Err("One of these files has a line break in its name.".to_string());
+    }
+    let list =
+        std::env::temp_dir().join(format!("glasswing-files-{}-{id}.txt", std::process::id()));
+    fs::write(&list, files.join("\n") + "\n").map_err(|error| error.to_string())?;
+    let mut flags = vec![
+        "--files-from-raw".to_string(),
+        list.to_string_lossy().into_owned(),
+    ];
+    if overwrite {
+        flags.push("--ignore-times".to_string());
+    }
+    let count = files.len();
+    Ok(Step {
+        name: format!("{count} file{}", if count == 1 { "" } else { "s" }),
+        command: "copy",
+        flags,
+        source,
+        destination,
+        _list: Some(ListFile(list)),
+        ..Step::default()
+    })
+}
+
+fn open_step(
+    remote: &str,
+    path: &str,
+    items: &[DownloadItem],
+    size: Option<u64>,
+    modified: &str,
+) -> Result<Vec<Step>, String> {
+    let [item] = items else {
+        return Err("Open one file at a time.".to_string());
+    };
+    if item.is_dir || !valid_item(&item.name) {
+        return Err("Only files can be opened.".to_string());
+    }
+    let full = join(path, &item.name);
+    let copy = copy_of(remote, &full);
+    fs::create_dir_all(&copy.dir).map_err(|error| error.to_string())?;
+    Ok(vec![Step {
+        name: base_name(&item.name).to_string(),
+        command: "copyto",
+        source: format!("{remote}:{full}"),
+        destination: copy.file.to_string_lossy().into_owned(),
+        partial_dir: Some(copy.dir.clone()),
+        opened: Some(OpenedCopy {
+            dir: copy.dir,
+            size,
+            modified: modified.to_string(),
+        }),
+        ..Step::default()
+    }])
 }
 
 fn upload_steps(remote: &str, path: &str, local_paths: &[String]) -> Result<Vec<Step>, String> {
@@ -525,13 +755,33 @@ fn upload_steps(remote: &str, path: &str, local_paths: &[String]) -> Result<Vec<
                 .filter(|name| valid_name(name))
                 .ok_or_else(|| format!("\"{local}\" can't be uploaded."))?;
             Ok(Step {
+                command: if metadata.is_dir() { "copy" } else { "copyto" },
                 source: local.clone(),
                 destination: format!("{remote}:{}", join(path, &name)),
                 name,
-                is_dir: metadata.is_dir(),
-                partial_dir: None,
                 remote_folder: (!metadata.is_dir()).then(|| format!("{remote}:{path}")),
+                ..Step::default()
             })
+        })
+        .collect()
+}
+
+#[tauri::command]
+pub fn local_items(paths: Vec<String>) -> Vec<LocalItem> {
+    paths
+        .iter()
+        .map(|path| {
+            let local_path = Path::new(path);
+            let metadata = fs::metadata(local_path).ok();
+            let is_dir = metadata.as_ref().is_some_and(fs::Metadata::is_dir);
+            LocalItem {
+                name: local_path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| path.clone()),
+                is_dir,
+                size: metadata.filter(|_| !is_dir).map(|metadata| metadata.len()),
+            }
         })
         .collect()
 }
@@ -544,7 +794,41 @@ pub async fn start_transfer(
 ) -> Result<TransferStarted, String> {
     let remote = configured_remote(&request.remote).await?;
     let path = clean_path(&request.path);
+    let destination = match &request.destination {
+        Some(place) => Some((
+            configured_remote(&place.remote).await?,
+            clean_path(&place.path),
+        )),
+        None => None,
+    };
+    let id = state.next_id.fetch_add(1, Ordering::SeqCst) + 1;
     let steps = match request.kind.as_str() {
+        "copy" if !request.files.is_empty() => {
+            let (to_remote, to_path) = destination.ok_or("Pick a folder first.".to_string())?;
+            vec![files_step(
+                format!("{remote}:{path}"),
+                format!("{to_remote}:{to_path}"),
+                &request.files,
+                request.overwrite,
+                id,
+            )?]
+        }
+        "copy" | "move" => {
+            let (to_remote, to_path) = destination.ok_or("Pick a folder first.".to_string())?;
+            across_steps(
+                request.kind == "move",
+                (&remote, &path),
+                &request.items,
+                (&to_remote, &to_path),
+            )?
+        }
+        "open" => open_step(
+            &remote,
+            &path,
+            &request.items,
+            request.size,
+            &request.mod_time,
+        )?,
         "download" => download_steps(
             &remote,
             &path,
@@ -558,17 +842,21 @@ pub async fn start_transfer(
         return Err("Nothing to transfer.".to_string());
     }
     let mut active = state.active.lock().unwrap();
-    if active.is_some() {
-        return Err("Another upload or download is still running.".to_string());
+    if active.iter().any(|active| active.kind == request.kind) {
+        return Err(format!("Another {} is still running.", request.kind));
+    }
+    let is_move = |kind: &str| kind == "move";
+    if !active.is_empty() && (is_move(&request.kind) || active.iter().any(|it| is_move(&it.kind))) {
+        return Err("Wait for the other transfer to finish first.".to_string());
     }
     if state.editing.load(Ordering::SeqCst) {
         return Err("Wait for the delete or rename to finish first.".to_string());
     }
-    let id = state.next_id.fetch_add(1, Ordering::SeqCst) + 1;
     let child = Arc::new(Mutex::new(None));
     let cancelled = Arc::new(AtomicBool::new(false));
-    *active = Some(ActiveTransfer {
+    active.push(ActiveTransfer {
         id,
+        kind: request.kind.clone(),
         child: child.clone(),
         cancelled: cancelled.clone(),
     });
@@ -579,7 +867,7 @@ pub async fn start_transfer(
         id,
         kind: request.kind.clone(),
         status: "success",
-        message: String::new(),
+        errors: Vec::new(),
         count,
         completed: 0,
         failed: 0,
@@ -594,7 +882,7 @@ pub async fn start_transfer(
 
 fn run_transfer(
     app: AppHandle,
-    slot: Arc<Mutex<Option<ActiveTransfer>>>,
+    slot: Arc<Mutex<Vec<ActiveTransfer>>>,
     steps: Vec<Step>,
     child_slot: Arc<Mutex<Option<Child>>>,
     cancelled: Arc<AtomicBool>,
@@ -621,16 +909,17 @@ fn run_transfer(
 
         let mut command = rclone_command();
         command
-            .arg(if step.is_dir { "copy" } else { "copyto" })
+            .arg(step.command)
             .arg(&step.source)
             .arg(&step.destination)
             .args(TRANSFER_FLAGS)
+            .args(&step.flags)
             .stdout(Stdio::null())
             .stderr(Stdio::piped());
         let mut child = match command.spawn() {
             Ok(child) => child,
             Err(error) => {
-                finished.message = spawn_error(error);
+                finished.errors.push(spawn_error(error));
                 finished.failed = count - index;
                 break;
             }
@@ -662,23 +951,21 @@ fn run_transfer(
             .and_then(|mut child| child.wait().ok());
 
         if cancelled.load(Ordering::SeqCst) {
-            if let Some(dir) = &step.partial_dir {
-                remove_partials(dir, &step.name);
-            }
-            if let Some(folder) = &step.remote_folder {
-                remove_remote_partial(folder, &step.name);
-            }
+            step.clean_up();
             break;
         }
         if status.is_some_and(|status| status.success()) {
             finished.completed += 1;
+            if let Some(copy) = &step.opened {
+                write_stamp(&copy.dir, &step.source, copy.size, &copy.modified);
+            }
         } else {
             finished.failed += 1;
-            finished.message = if last_error.is_empty() {
+            finished.errors.push(if last_error.is_empty() {
                 format!("Couldn't transfer {}.", step.name)
             } else {
                 format!("{}: {last_error}", step.name)
-            };
+            });
         }
     }
 
@@ -689,37 +976,25 @@ fn run_transfer(
     } else {
         "success"
     };
-    {
-        let mut active = slot.lock().unwrap();
-        if active
-            .as_ref()
-            .is_some_and(|active| active.id == finished.id)
-        {
-            *active = None;
-        }
-    }
+    slot.lock()
+        .unwrap()
+        .retain(|active| active.id != finished.id);
     let _ = app.emit("transfer-finished", finished);
 }
 
 #[tauri::command]
-pub fn cancel_transfer(state: State<'_, TransferState>) -> bool {
+pub fn cancel_transfer(state: State<'_, TransferState>, kind: String) -> bool {
     let active = state.active.lock().unwrap();
-    let Some(active) = active.as_ref() else {
-        return false;
-    };
-    active.cancelled.store(true, Ordering::SeqCst);
-    if let Some(child) = active.child.lock().unwrap().as_mut() {
-        let _ = child.kill();
+    let found = active.iter().find(|active| active.kind == kind);
+    if let Some(transfer) = found {
+        transfer.cancel();
     }
-    true
+    found.is_some()
 }
 
 pub fn cancel_active(state: &TransferState) {
-    if let Some(active) = state.active.lock().unwrap().as_ref() {
-        active.cancelled.store(true, Ordering::SeqCst);
-        if let Some(child) = active.child.lock().unwrap().as_mut() {
-            let _ = child.kill();
-        }
+    for transfer in state.active.lock().unwrap().iter() {
+        transfer.cancel();
     }
 }
 
@@ -843,9 +1118,85 @@ mod tests {
     }
 
     #[test]
+    fn local_items_know_their_size() {
+        let dir = std::env::temp_dir().join(format!("glasswing-items-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("a.txt");
+        fs::write(&file, "hello").unwrap();
+        let items = local_items(vec![
+            file.to_string_lossy().into_owned(),
+            dir.to_string_lossy().into_owned(),
+            dir.join("gone.txt").to_string_lossy().into_owned(),
+        ]);
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            (items[0].name.as_str(), items[0].is_dir, items[0].size),
+            ("a.txt", false, Some(5))
+        );
+        assert!(items[1].is_dir && items[1].size.is_none());
+        assert!(!items[2].is_dir && items[2].size.is_none());
+    }
+
+    #[test]
     fn glob_names_are_escaped() {
         assert_eq!(escape_glob("plain.mov"), "plain.mov");
         assert_eq!(escape_glob("a*b?[c]{d}\\e"), "a\\*b\\?\\[c\\]\\{d\\}\\\\e");
+    }
+
+    fn item(name: &str, is_dir: bool) -> DownloadItem {
+        DownloadItem {
+            name: name.to_string(),
+            is_dir,
+        }
+    }
+
+    #[test]
+    fn downloads_with_the_same_name_stay_apart() {
+        let items = [
+            item("a/photo.jpg", false),
+            item("b/Photo.jpg", false),
+            item("b/photo (2).jpg", false),
+            item("v1.0", true),
+            item("x/v1.0", true),
+            item(".env", false),
+            item("y/.env", false),
+        ];
+        assert_eq!(
+            separate_names(&items),
+            [
+                "photo.jpg",
+                "Photo (2).jpg",
+                "photo (2) (2).jpg",
+                "v1.0",
+                "v1.0 (2)",
+                ".env",
+                ".env (2)",
+            ]
+        );
+    }
+
+    #[test]
+    fn moves_never_land_on_themselves() {
+        let steps = |items: &[DownloadItem], remote: &str, path: &str| {
+            across_steps(true, ("r", "a"), items, (remote, path))
+        };
+        let moved = steps(&[item("b", true), item("c.txt", false)], "r", "z").unwrap();
+        assert_eq!(
+            (moved[0].command, moved[0].destination.as_str()),
+            ("move", "r:z/b")
+        );
+        assert_eq!(
+            (moved[1].command, moved[1].source.as_str()),
+            ("moveto", "r:a/c.txt")
+        );
+        assert!(steps(&[item("b", true)], "r", "a").is_err());
+        assert!(steps(&[item("b", true)], "r", "a/b").is_err());
+        assert!(steps(&[item("b", true)], "r", "a/b/c").is_err());
+        assert!(steps(&[item("b", true)], "r", "a/bc").is_ok());
+        assert!(steps(&[item("b", true)], "other", "a/b").is_ok());
+        assert!(steps(&[item("x/b", false)], "r", "a").is_ok());
+        assert!(steps(&[item("x/b", false), item("y/B", false)], "r", "z").is_err());
+        assert!(steps(&[item("../b", false)], "r", "z").is_err());
     }
 
     #[test]

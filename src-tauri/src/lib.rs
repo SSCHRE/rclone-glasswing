@@ -1,7 +1,11 @@
 mod browse;
 mod history;
+mod open_copy;
+mod preview;
 mod remotes;
 mod saved_jobs;
+mod scans;
+mod settings;
 mod updates;
 mod window_state;
 
@@ -529,14 +533,21 @@ pub fn run() {
         .manage(AppState::default())
         .manage(window_state::WindowState::default())
         .manage(browse::TransferState::default())
+        .manage(preview::PreviewState::default())
+        .manage(scans::ScanState::default())
+        .manage(open_copy::OpenState::default())
         .manage(updates::UpdateState::default())
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {
                 let version = app.package_info().version.to_string();
                 let _ = window.set_title(&format!("Glasswing v{version}"));
+                if !settings::custom_titlebar(app.handle()) {
+                    let _ = window.set_decorations(true);
+                }
                 window_state::restore(&window);
             }
             updates::clean_up(app.handle());
+            open_copy::clean_up();
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -547,10 +558,25 @@ pub fn run() {
             pick_files,
             browse::list_dir,
             browse::start_transfer,
+            browse::local_items,
             browse::cancel_transfer,
             browse::show_in_folder,
             browse::delete_entries,
             browse::rename_entry,
+            browse::create_folder,
+            scans::cancel_scan,
+            scans::search_remote,
+            scans::folder_size,
+            scans::remote_usage,
+            scans::scan_space,
+            scans::space_level,
+            scans::release_space,
+            scans::compare_folders,
+            open_copy::open_copy,
+            preview::preview_file,
+            preview::preview_archive,
+            preview::preview_stream,
+            preview::close_preview,
             start_job,
             stop_job,
             remotes::get_config_path,
@@ -567,6 +593,8 @@ pub fn run() {
             saved_jobs::update_saved_job,
             saved_jobs::rename_saved_job,
             saved_jobs::delete_saved_job,
+            settings::get_custom_titlebar,
+            settings::set_custom_titlebar,
             history::list_runs,
             history::get_run_log,
             history::delete_run,
@@ -584,6 +612,8 @@ pub fn run() {
             if let RunEvent::Exit = event {
                 app.state::<AppState>().stop_active_job();
                 browse::cancel_active(&app.state::<browse::TransferState>());
+                app.state::<preview::PreviewState>().stop();
+                app.state::<scans::ScanState>().cancel_all();
             }
         });
 }

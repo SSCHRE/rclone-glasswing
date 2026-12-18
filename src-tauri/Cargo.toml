@@ -1,6 +1,6 @@
 [package]
 name = "glasswing"
-version = "0.2.0"
+version = "0.3.0"
 description = "Glasswing — a Tauri based Rclone GUI with a live job dashboard and modern UI."
 license = "MIT"
 edition = "2021"
@@ -19,6 +19,8 @@ tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+getrandom = "0.3"
+sevenz-rust2 = { version = "0.20.2", default-features = false }
 ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
 
 [profile.release]
