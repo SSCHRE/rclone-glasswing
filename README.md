@@ -172,6 +172,7 @@ Rewrite from Electron to Rust/Tauri, adding the old features back one by one:
 - [x] Saved jobs
 - [x] Browse remotes (previews, upload, split screen, bookmarks, search…)
 - [x] Run/job history
+- [x] Themes
 - [ ] Cloud migration wizard
 - [ ] Scheduled jobs
 - [ ] Storage overview
@@ -180,7 +181,6 @@ Rewrite from Electron to Rust/Tauri, adding the old features back one by one:
 - [ ] Rclone serve
 - [ ] Expired sign-in check
 - [ ] Bandwidth limit
-- [ ] Themes
 - [ ] Rclone self update + app self update
 - [ ] macOS and Linux builds
 
