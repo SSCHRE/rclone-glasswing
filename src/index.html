@@ -44,7 +44,22 @@
         <symbol id="i-video" viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="m22 8-6 4 6 4z"/></symbol>
         <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></symbol>
         <symbol id="i-archive" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></symbol>
+        <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></symbol>
+        <symbol id="i-titlebar" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5" /><path d="M3 9h18" /></symbol>
         <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+        <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2.5 20h19z"/><path d="M12 10v4"/><path d="M12 17.2v.1"/></symbol>
+        <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.8v.1"/></symbol>
+        <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/></symbol>
+        <symbol id="i-split" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+        <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
+        <symbol id="i-compare" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="16" rx="1.5"/><path d="M5.5 9h2M5.5 13h2M16.5 9h2"/></symbol>
+        <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h5"/></symbol>
+        <symbol id="i-ruler" viewBox="0 0 24 24"><rect x="2" y="8" width="20" height="8" rx="1.5"/><path d="M7 8v3M12 8v4M17 8v3"/></symbol>
+        <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+        <symbol id="i-folder-plus" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M12 10v6M9 13h6"/></symbol>
+        <symbol id="i-source" viewBox="0 0 24 24"><path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5"/><path d="M9 12h11"/><path d="m16 8 4 4-4 4"/></symbol>
+        <symbol id="i-target" viewBox="0 0 24 24"><path d="M14 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5"/><path d="M4 12h11"/><path d="m11 8 4 4-4 4"/></symbol>
         <symbol id="i-win-min" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
         <symbol id="i-win-max" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></symbol>
         <symbol id="i-win-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
@@ -133,6 +148,13 @@
                   <button type="button" class="stepper-btn stepper-btn-lg" id="text-size-up" aria-label="Larger text" title="Larger text (Ctrl +)">A</button>
                 </div>
               </div>
+              <div class="popover-divider" role="separator"></div>
+              <label class="popover-check">
+                <input id="custom-titlebar" type="checkbox" checked />
+                <svg class="icon" aria-hidden="true"><use href="#i-titlebar" /></svg>
+                <span class="popover-label">Custom title bar</span>
+                <svg class="icon theme-option-check" aria-hidden="true"><use href="#i-check" /></svg>
+              </label>
             </div>
             <button type="button" class="nav-item" id="appearance-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="appearance-popover">
               <svg class="icon"><use href="#i-contrast" /></svg>
@@ -319,8 +341,8 @@
                       </linearGradient>
                     </defs>
                     <path id="idle-arc-path" d="M30 82 Q120 -20 210 82" fill="none" stroke="url(#arc-grad)" stroke-width="2.5" stroke-dasharray="1 7" stroke-linecap="round" />
-                    <circle r="5" fill="#ffffff" class="idle-arc-dot" />
                   </svg>
+                  <span class="idle-arc-dot"></span>
                   <span class="idle-node idle-node-from"><svg class="icon"><use href="#i-folder" /></svg></span>
                   <span class="idle-node idle-node-to"><svg class="icon"><use href="#i-cloud" /></svg></span>
                 </div>
@@ -436,45 +458,8 @@
 
         <main class="view view-browse hidden" data-view-panel="browse" id="browse-view">
           <section class="panel browse-panel">
-            <div class="browse-toolbar">
-              <label class="browse-remote">
-                <svg class="icon icon-sm" aria-hidden="true"><use href="#i-cloud" /></svg>
-                <select id="browse-remote" aria-label="Remote"></select>
-              </label>
-              <div class="browse-tools">
-                <button type="button" class="browse-tool" id="browse-up" aria-label="Up one folder" title="Up one folder (Backspace)">
-                  <svg class="icon icon-sm"><use href="#i-corner-up" /></svg>
-                </button>
-                <button type="button" class="browse-tool" id="browse-refresh" aria-label="Refresh" title="Refresh (F5)">
-                  <svg class="icon icon-sm"><use href="#i-refresh" /></svg>
-                </button>
-              </div>
-              <nav class="browse-crumbs" id="browse-crumbs" aria-label="Folder path"></nav>
-            </div>
-
-            <div class="browse-table" id="browse-table">
-              <div class="browse-head" aria-hidden="true">
-                <span></span>
-                <span>Name</span>
-                <span class="browse-col-size">Size</span>
-                <span>Modified</span>
-              </div>
-              <div class="browse-scroll" id="browse-scroll">
-                <ul class="browse-list" id="browse-list" role="listbox" aria-label="Files" aria-multiselectable="true" tabindex="0"></ul>
-                <div class="browse-state hidden" id="browse-state">
-                  <span class="browse-state-icon"><svg class="icon"><use id="browse-state-icon" href="#i-folder" /></svg></span>
-                  <p class="browse-state-title" id="browse-state-title"></p>
-                  <p class="browse-state-text" id="browse-state-text"></p>
-                  <button type="button" class="btn btn-ghost hidden" id="browse-retry">
-                    <svg class="icon icon-sm"><use href="#i-refresh" /></svg>
-                    Try again
-                  </button>
-                </div>
-              </div>
-              <div class="browse-drop hidden" id="browse-drop">
-                <span class="browse-drop-icon"><svg class="icon"><use href="#i-upload" /></svg></span>
-                <p>Drop to upload to <strong id="browse-drop-target"></strong></p>
-              </div>
+            <div class="browse-panes" id="browse-panes">
+              <div class="browse-divider hidden" id="browse-divider" role="separator" aria-orientation="vertical" aria-label="Resize the two sides" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50" tabindex="0" title="Drag to resize, double-click to reset"></div>
             </div>
 
             <div class="browse-footer">
@@ -482,24 +467,50 @@
                 <p class="browse-selection" id="browse-selection">Nothing selected</p>
                 <p class="browse-status" id="browse-status" aria-live="polite"></p>
               </div>
-              <div class="browse-actions">
+              <div class="browse-actions" id="browse-actions">
                 <div class="browse-upload">
-                  <button type="button" class="btn btn-ghost" id="browse-upload" aria-haspopup="menu" aria-expanded="false">
+                  <button type="button" class="btn btn-ghost" id="browse-upload" aria-label="Upload" title="Upload" aria-haspopup="menu" aria-expanded="false">
                     <svg class="icon icon-sm"><use href="#i-upload" /></svg>
-                    Upload
+                    <span class="browse-label">Upload</span>
                   </button>
                   <div class="browse-menu hidden" id="browse-upload-menu" role="menu">
-                    <button type="button" role="menuitem" data-upload="files">
+                    <button type="button" role="menuitem" data-action="upload-files">
                       <svg class="icon icon-sm"><use href="#i-file" /></svg>
                       Files
                     </button>
-                    <button type="button" role="menuitem" data-upload="folder">
+                    <button type="button" role="menuitem" data-action="upload-folder">
                       <svg class="icon icon-sm"><use href="#i-folder" /></svg>
                       A folder
                     </button>
                   </div>
                 </div>
-                <button type="button" class="btn btn-download" id="browse-download" disabled>
+                <div class="browse-quick">
+                <button type="button" class="browse-tool" data-action="new-folder" aria-label="New folder" title="New folder" disabled>
+                  <svg class="icon icon-sm"><use href="#i-folder-plus" /></svg>
+                </button>
+                <button type="button" class="browse-tool is-optional" data-action="use-source" aria-label="Use as source in Jobs" title="Use as source in Jobs" disabled>
+                  <svg class="icon icon-sm"><use href="#i-source" /></svg>
+                </button>
+                <button type="button" class="browse-tool is-optional" data-action="use-destination" aria-label="Use as destination in Jobs" title="Use as destination in Jobs" disabled>
+                  <svg class="icon icon-sm"><use href="#i-target" /></svg>
+                </button>
+                <button type="button" class="browse-tool is-danger" data-action="delete" aria-label="Delete" title="Delete" disabled>
+                  <svg class="icon icon-sm"><use href="#i-trash" /></svg>
+                </button>
+                </div>
+                <div class="browse-across hidden" id="browse-across" role="group" aria-label="Between the two sides">
+                  <button type="button" class="btn btn-ghost" data-action="copy-across" disabled>Copy →</button>
+                  <button type="button" class="btn btn-ghost" data-action="move-across" disabled>Move →</button>
+                  <button type="button" class="btn btn-ghost" data-action="compare" aria-label="Compare both sides" title="Compare both sides" disabled>
+                    <svg class="icon icon-sm"><use href="#i-compare" /></svg>
+                    <span class="browse-label">Compare</span>
+                  </button>
+                </div>
+                <button type="button" class="btn btn-ghost" data-action="preview" aria-label="Preview" title="Preview" disabled>
+                  <svg class="icon icon-sm"><use href="#i-eye" /></svg>
+                  <span class="browse-label">Preview</span>
+                </button>
+                <button type="button" class="btn btn-download" data-action="download" disabled>
                   <svg class="icon icon-sm"><use href="#i-download" /></svg>
                   <span id="browse-download-label">Download</span>
                 </button>
@@ -651,38 +662,332 @@
       </div>
     </div>
 
+    <template id="browse-pane-template">
+      <div class="browse-pane">
+        <div class="browse-toolbar">
+          <label class="browse-remote">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="#i-cloud" /></svg>
+            <select data-ref="remote" aria-label="Remote"></select>
+          </label>
+          <div class="browse-tools browse-tools-nav">
+          <button type="button" class="browse-tool" data-ref="up" aria-label="Up one folder (Backspace)" title="Up one folder (Backspace)">
+            <svg class="icon icon-sm"><use href="#i-corner-up" /></svg>
+          </button>
+          <button type="button" class="browse-tool" data-ref="refresh" aria-label="Refresh (F5)" title="Refresh (F5)">
+            <svg class="icon icon-sm"><use href="#i-refresh" /></svg>
+          </button>
+          </div>
+          <nav class="browse-crumbs" data-ref="crumbs" aria-label="Folder path"></nav>
+          <div class="browse-meter hidden" data-ref="meter">
+            <span data-ref="meter-text"></span>
+            <span class="browse-meter-track" data-ref="meter-track"><span class="browse-meter-bar" data-ref="meter-bar"></span></span>
+          </div>
+          <label class="browse-search">
+            <svg class="icon icon-sm" aria-hidden="true"><use href="#i-search" /></svg>
+            <input type="search" data-ref="search" placeholder="Search" aria-label="Search this folder and the folders inside it" title="Searches this folder and everything inside it. Use * and ? as wildcards. (Ctrl+F)" spellcheck="false" autocomplete="off" />
+          </label>
+          <div class="browse-tools browse-tools-side">
+          <button type="button" class="browse-tool" data-ref="bookmark" aria-label="Bookmark this folder" title="Bookmark this folder" aria-pressed="false">
+            <svg class="icon icon-sm"><use href="#i-star" /></svg>
+          </button>
+          <button type="button" class="browse-tool" data-ref="bookmarks" aria-label="Bookmarks" title="Bookmarks" aria-haspopup="menu" aria-expanded="false">
+            <svg class="icon icon-sm"><use href="#i-bookmark" /></svg>
+          </button>
+          <button type="button" class="browse-tool" data-ref="split" aria-label="Split screen (Ctrl+\)" title="Split screen (Ctrl+\)" aria-pressed="false">
+            <svg class="icon icon-sm"><use href="#i-split" /></svg>
+          </button>
+          </div>
+        </div>
+
+        <div class="browse-search-bar hidden" data-ref="search-bar" role="status">
+          <svg class="icon icon-sm" aria-hidden="true"><use href="#i-search" /></svg>
+          <span data-ref="search-text"></span>
+          <button type="button" data-ref="search-stop">Stop</button>
+          <button type="button" data-ref="search-exit">Back to folder</button>
+        </div>
+
+        <div class="browse-table" data-ref="table">
+          <div class="browse-head" data-ref="head">
+            <span></span>
+            <button type="button" class="browse-sort" data-sort="name">Name</button>
+            <button type="button" class="browse-sort browse-col-size" data-sort="size">Size</button>
+            <button type="button" class="browse-sort browse-col-modified" data-sort="modified">Modified</button>
+          </div>
+          <div class="browse-scroll" data-ref="scroll">
+            <ul class="browse-list" data-ref="list" role="listbox" aria-label="Files" aria-multiselectable="true" tabindex="0"></ul>
+            <div class="browse-state hidden" data-ref="state">
+              <span class="browse-state-icon"><svg class="icon"><use data-ref="state-icon" href="#i-folder" /></svg></span>
+              <p class="browse-state-title" data-ref="state-title"></p>
+              <p class="browse-state-text" data-ref="state-text"></p>
+              <button type="button" class="btn btn-ghost hidden" data-ref="cancel">Cancel</button>
+              <button type="button" class="btn btn-ghost hidden" data-ref="retry">
+                <svg class="icon icon-sm"><use href="#i-refresh" /></svg>
+                Try again
+              </button>
+            </div>
+          </div>
+          <div class="browse-drop hidden" data-ref="drop">
+            <span class="browse-drop-icon"><svg class="icon"><use href="#i-upload" /></svg></span>
+            <p>Drop to upload to <strong data-ref="drop-text"></strong></p>
+          </div>
+        </div>
+      </div>
+    </template>
+
     <div class="browse-menu browse-context hidden" id="browse-context" role="menu" aria-label="File actions">
       <button type="button" role="menuitem" data-action="open">
         <svg class="icon icon-sm"><use href="#i-folder" /></svg>
-        Open
+        <span>Open</span>
+        <kbd>Enter</kbd>
+      </button>
+      <button type="button" role="menuitem" data-action="preview">
+        <svg class="icon icon-sm"><use href="#i-eye" /></svg>
+        <span>Preview</span>
+      </button>
+      <button type="button" role="menuitem" data-action="open-app">
+        <svg class="icon icon-sm"><use href="#i-external" /></svg>
+        <span>Open with its app</span>
+      </button>
+      <button type="button" role="menuitem" data-action="reveal">
+        <svg class="icon icon-sm"><use href="#i-folder" /></svg>
+        <span>Show in its folder</span>
       </button>
       <button type="button" role="menuitem" data-action="download">
         <svg class="icon icon-sm"><use href="#i-download" /></svg>
-        Download
+        <span>Download</span>
+      </button>
+      <div class="browse-context-divider" role="separator"></div>
+      <button type="button" role="menuitem" data-action="copy-across">
+        <svg class="icon icon-sm"><use href="#i-copy" /></svg>
+        <span>Copy to the right</span>
+      </button>
+      <button type="button" role="menuitem" data-action="move-across">
+        <svg class="icon icon-sm"><use href="#i-arrow-right" /></svg>
+        <span>Move to the right</span>
+      </button>
+      <button type="button" role="menuitem" data-action="compare">
+        <svg class="icon icon-sm"><use href="#i-compare" /></svg>
+        <span>Compare</span>
+      </button>
+      <button type="button" role="menuitem" data-action="copy-to">
+        <svg class="icon icon-sm"><use href="#i-copy" /></svg>
+        <span>Copy to…</span>
+      </button>
+      <button type="button" role="menuitem" data-action="move-to">
+        <svg class="icon icon-sm"><use href="#i-arrow-right" /></svg>
+        <span>Move to…</span>
       </button>
       <button type="button" role="menuitem" data-action="rename">
         <svg class="icon icon-sm"><use href="#i-pencil" /></svg>
-        Rename
+        <span>Rename</span>
         <kbd>F2</kbd>
       </button>
-      <button type="button" role="menuitem" class="is-danger" data-action="delete">
-        <svg class="icon icon-sm"><use href="#i-trash" /></svg>
-        Delete
-        <kbd>Del</kbd>
-      </button>
       <div class="browse-context-divider" role="separator"></div>
+      <button type="button" role="menuitem" data-action="new-folder">
+        <svg class="icon icon-sm"><use href="#i-folder-plus" /></svg>
+        <span>New folder</span>
+      </button>
       <button type="button" role="menuitem" data-action="upload-files">
         <svg class="icon icon-sm"><use href="#i-upload" /></svg>
-        Upload files here
+        <span>Upload files here</span>
       </button>
       <button type="button" role="menuitem" data-action="upload-folder">
         <svg class="icon icon-sm"><use href="#i-upload" /></svg>
-        Upload a folder here
+        <span>Upload a folder here</span>
       </button>
+      <div class="browse-context-divider" role="separator"></div>
+      <button type="button" role="menuitem" data-action="bookmark">
+        <svg class="icon icon-sm"><use href="#i-star" /></svg>
+        <span>Add bookmark</span>
+      </button>
+      <button type="button" role="menuitem" data-action="measure">
+        <svg class="icon icon-sm"><use href="#i-ruler" /></svg>
+        <span>Measure folder size</span>
+      </button>
+      <button type="button" role="menuitem" data-action="space">
+        <svg class="icon icon-sm"><use href="#i-chart" /></svg>
+        <span>What's using space</span>
+      </button>
+      <div class="browse-context-divider" role="separator"></div>
+      <button type="button" role="menuitem" data-action="copy-path">
+        <svg class="icon icon-sm"><use href="#i-link" /></svg>
+        <span>Copy path</span>
+      </button>
+      <button type="button" role="menuitem" data-action="use-source">
+        <svg class="icon icon-sm"><use href="#i-source" /></svg>
+        <span>Use as source</span>
+      </button>
+      <button type="button" role="menuitem" data-action="use-destination">
+        <svg class="icon icon-sm"><use href="#i-target" /></svg>
+        <span>Use as destination</span>
+      </button>
+      <div class="browse-context-divider" role="separator"></div>
       <button type="button" role="menuitem" data-action="refresh">
         <svg class="icon icon-sm"><use href="#i-refresh" /></svg>
-        Refresh
+        <span>Refresh</span>
         <kbd>F5</kbd>
+      </button>
+      <button type="button" role="menuitem" class="is-danger" data-action="delete">
+        <svg class="icon icon-sm"><use href="#i-trash" /></svg>
+        <span>Delete</span>
+        <kbd>Del</kbd>
+      </button>
+    </div>
+
+    <div class="browse-menu browse-context bookmarks-menu hidden" id="bookmarks-menu" role="menu" aria-label="Bookmarks" tabindex="-1"></div>
+
+    <div id="picker-dialog" class="popup-root hidden" aria-hidden="true">
+      <div class="popup-backdrop" id="picker-backdrop"></div>
+      <div class="popup-card tool-card picker-card" role="dialog" aria-modal="true" aria-labelledby="picker-title">
+        <h2 class="popup-title" id="picker-title"></h2>
+        <div class="picker-path">
+          <button type="button" class="browse-tool" id="picker-up" aria-label="Up one folder" title="Up one folder">
+            <svg class="icon icon-sm"><use href="#i-corner-up" /></svg>
+          </button>
+          <nav class="browse-crumbs" id="picker-crumbs" aria-label="Folder path"></nav>
+        </div>
+        <div class="tool-list" id="picker-list"></div>
+        <button type="button" class="picker-recent hidden" id="picker-recent"></button>
+        <div class="tool-actions">
+          <p class="picker-note" id="picker-note" role="status"></p>
+          <button type="button" class="btn btn-ghost" id="picker-cancel">Cancel</button>
+          <button type="button" class="btn btn-run" id="picker-go"></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="space-dialog" class="popup-root hidden" aria-hidden="true">
+      <div class="popup-backdrop" id="space-backdrop"></div>
+      <div class="popup-card tool-card space-card" role="dialog" aria-modal="true" aria-labelledby="space-title">
+        <h2 class="popup-title" id="space-title">What's using space</h2>
+        <p class="tool-subtitle" id="space-status" role="status"></p>
+        <nav class="browse-crumbs" id="space-crumbs" aria-label="Folder path"></nav>
+        <div class="tool-list" id="space-list"></div>
+        <div class="tool-actions">
+          <button type="button" class="btn btn-ghost" id="space-stop">Stop scanning</button>
+          <span class="tool-spacer"></span>
+          <button type="button" class="btn btn-ghost" id="space-browse">Open in Browse</button>
+          <button type="button" class="btn btn-run" id="space-close">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="compare-dialog" class="popup-root hidden" aria-hidden="true">
+      <div class="popup-backdrop" id="compare-backdrop"></div>
+      <div class="popup-card tool-card compare-card" id="compare-card" data-phase="setup" role="dialog" aria-modal="true" aria-labelledby="compare-title">
+        <h2 class="popup-title" id="compare-title">Compare folders</h2>
+        <p class="tool-subtitle" id="compare-subtitle"></p>
+
+        <div class="compare-setup">
+          <div class="compare-sides">
+            <div class="compare-side"><span>Left</span><strong id="compare-left"></strong></div>
+            <button type="button" class="browse-tool compare-swap" id="compare-swap" aria-label="Swap sides" title="Swap sides">
+              <svg class="icon icon-sm"><use href="#i-swap" /></svg>
+            </button>
+            <div class="compare-side"><span>Right</span><strong id="compare-right"></strong></div>
+          </div>
+          <label class="compare-field">
+            <span>How to compare</span>
+            <select id="compare-method">
+              <option value="checksum">Checksum and size</option>
+              <option value="size">Size only (fastest)</option>
+              <option value="download">Download and compare everything (slow)</option>
+            </select>
+          </label>
+          <label class="compare-check">
+            <input type="checkbox" id="compare-one-way" />
+            <span>Only check that everything on the left is also on the right</span>
+          </label>
+          <p class="compare-hint hidden" id="compare-vault-note">Encrypted remotes have no checksums, so only sizes can be compared unless you download everything.</p>
+        </div>
+
+        <div class="compare-running" role="status">
+          <svg class="icon "><use href="#i-refresh" /></svg>
+          <p id="compare-progress"></p>
+        </div>
+
+        <div class="compare-results">
+          <p class="compare-hint" id="compare-note"></p>
+          <div class="compare-verdict hidden" id="compare-verdict">
+            <span class="browse-state-icon" id="compare-verdict-icon"></span>
+            <p class="browse-state-title" id="compare-verdict-title"></p>
+            <p class="browse-state-text" id="compare-verdict-text"></p>
+          </div>
+          <div class="compare-chips" id="compare-chips"></div>
+          <div class="tool-list" id="compare-list"></div>
+          <button type="button" class="btn btn-ghost hidden" id="compare-more"></button>
+          <div class="compare-fixes hidden" id="compare-fixes"></div>
+        </div>
+
+        <div class="tool-actions">
+          <button type="button" class="btn btn-ghost hidden" id="compare-options">Options</button>
+          <button type="button" class="btn btn-ghost hidden" id="compare-stop">Stop</button>
+          <span class="tool-spacer"></span>
+          <button type="button" class="btn btn-ghost" id="compare-close">Close</button>
+          <button type="button" class="btn btn-run" id="compare-start">Compare</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="preview-dialog" class="popup-root preview-root hidden" aria-hidden="true">
+      <div class="popup-backdrop" id="preview-backdrop"></div>
+      <button type="button" class="preview-nav" id="preview-previous" aria-label="Previous file" title="Previous file (←)">
+        <svg class="icon"><use href="#i-chevron-left" /></svg>
+      </button>
+      <div class="popup-card preview-card" id="preview-card" role="dialog" aria-modal="true" aria-labelledby="preview-title" tabindex="-1">
+        <div class="preview-head" id="preview-head">
+          <span class="browse-tile"><svg class="icon icon-sm"><use id="preview-icon" href="#i-file" /></svg></span>
+          <div class="preview-heading">
+            <h2 class="preview-title" id="preview-title"></h2>
+            <p class="preview-path" id="preview-path"></p>
+          </div>
+          <div class="preview-meta" id="preview-meta"></div>
+          <span class="preview-chip" id="preview-position" aria-live="polite"></span>
+          <button type="button" class="browse-tool" id="preview-close" aria-label="Close preview" title="Close (Esc)">
+            <svg class="icon icon-sm"><use href="#i-win-close" /></svg>
+          </button>
+        </div>
+        <div class="preview-body">
+          <pre class="preview-text hidden" id="preview-text" tabindex="0"></pre>
+          <iframe class="preview-pdf hidden" id="preview-pdf" title="PDF preview"></iframe>
+          <img class="preview-image hidden" id="preview-image" alt="Image preview" />
+          <video class="preview-video hidden" id="preview-video" controls playsinline></video>
+          <div class="preview-audio-wrap hidden" id="preview-audio-wrap">
+            <div class="preview-audio-art" aria-hidden="true">
+              <svg class="icon"><use href="#i-music" /></svg>
+              <span class="preview-audio-bars"><i></i><i></i><i></i><i></i><i></i></span>
+            </div>
+            <p class="preview-audio-title" id="preview-audio-title"></p>
+            <p class="preview-audio-note" id="preview-audio-note"></p>
+            <audio class="preview-audio" id="preview-audio" controls></audio>
+          </div>
+          <div class="preview-archive hidden" id="preview-archive">
+            <div class="preview-archive-bar">
+              <nav class="browse-crumbs" id="preview-archive-crumbs" aria-label="Folder in archive"></nav>
+              <span class="preview-archive-summary" id="preview-archive-summary"></span>
+            </div>
+            <div class="preview-archive-row preview-archive-head" aria-hidden="true">
+              <span></span><span>Name</span><span class="preview-archive-size">Size</span><span class="preview-archive-size">Packed</span>
+            </div>
+            <div class="preview-archive-list" id="preview-archive-list" tabindex="-1"></div>
+          </div>
+          <div class="preview-error hidden" id="preview-error" role="alert">
+            <span class="browse-state-icon"><svg class="icon"><use href="#i-file" /></svg></span>
+            <p class="browse-state-title">Couldn't show this file</p>
+            <p class="browse-state-text" id="preview-error-text"></p>
+            <button type="button" class="btn btn-ghost" id="preview-retry">
+              <svg class="icon icon-sm"><use href="#i-refresh" /></svg>
+              Try again
+            </button>
+          </div>
+          <div class="preview-loader" role="status">
+            <svg class="icon icon-sm"><use href="#i-refresh" /></svg>
+            <span id="preview-loader-text"></span>
+          </div>
+        </div>
+      </div>
+      <button type="button" class="preview-nav" id="preview-next" aria-label="Next file" title="Next file (→)">
+        <svg class="icon"><use href="#i-chevron-right" /></svg>
       </button>
     </div>
 
@@ -768,7 +1073,17 @@
     <script src="job-output.js"></script>
     <script src="remote-manager.js"></script>
     <script src="run-history.js"></script>
+    <script src="browse-common.js"></script>
+    <script src="toast.js"></script>
+    <script src="folder-sizes.js"></script>
+    <script src="bookmarks.js"></script>
     <script src="transfer-panel.js"></script>
+    <script src="preview.js"></script>
+    <script src="folder-picker.js"></script>
+    <script src="space-view.js"></script>
+    <script src="folder-compare.js"></script>
+    <script src="browse-pane.js"></script>
+    <script src="browse-actions.js"></script>
     <script src="browse.js"></script>
     <script src="renderer.js"></script>
     <script src="updates.js"></script>

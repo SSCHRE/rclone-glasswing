@@ -5,6 +5,9 @@
   const LABELS = {
     upload: { active: "Uploading", noun: "Upload", past: "uploaded", arrow: "M12 19V5M6 11l6-6 6 6" },
     download: { active: "Downloading", noun: "Download", past: "downloaded", arrow: "M12 5v14M6 13l6 6 6-6" },
+    copy: { active: "Copying", noun: "Copy", past: "copied", arrow: "M5 12h14M13 6l6 6-6 6" },
+    move: { active: "Moving", noun: "Move", past: "moved", arrow: "M5 12h14M13 6l6 6-6 6" },
+    open: { active: "Getting a copy", noun: "Download", past: "downloaded", arrow: "M12 5v14M6 13l6 6 6-6" },
   };
 
   const TEMPLATE = `
@@ -53,11 +56,12 @@
   }
 
   class TransferPanel {
-    constructor(container, kind, { formatBytes, onBatchFinished }) {
+    constructor(container, kind, { formatBytes, onBatchFinished, onIdle }) {
       this.kind = kind;
       this.labels = LABELS[kind];
       this.formatBytes = formatBytes;
       this.onBatchFinished = onBatchFinished;
+      this.onIdle = onIdle;
       this.queue = [];
       this.running = false;
       this.cancelling = false;
@@ -167,13 +171,14 @@
         if (!cancelled) {
           this.offset += batch.items.length;
         }
-        this.onBatchFinished?.(result);
+        this.onBatchFinished?.(result, batch);
       }
       cancelled = cancelled || this.queue.length > 0;
       this.queue.length = 0;
       this.running = false;
       this.cancelling = false;
       this.renderResult(cancelled);
+      this.onIdle?.();
     }
 
     async runBatch(batch) {

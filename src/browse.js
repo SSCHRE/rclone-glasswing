@@ -1,1096 +1,842 @@
 (() => {
+  const { cache, fileType, formatBytes, keyOf, location, placeMenu, plural, stepFocus } = window.BrowseKit;
+  const actions = window.BrowseActions;
   const STORE_KEY = "glasswing.browse";
+  const DRAG_THRESHOLD = 5;
+  const DRAG_EDGE = 36;
+  const IS_WINDOWS = navigator.userAgent.includes("Windows");
+  const ONLY_ON_BLANK = new Set(["new-folder", "upload-files", "upload-folder", "refresh"]);
+  const ONLY_ON_ITEMS = new Set(["copy-path", "use-source", "use-destination"]);
   const $ = (id) => document.getElementById(id);
 
   const ui = {
-    view: $("browse-view"),
-    remote: $("browse-remote"),
-    up: $("browse-up"),
-    refresh: $("browse-refresh"),
-    crumbs: $("browse-crumbs"),
-    table: $("browse-table"),
-    scroll: $("browse-scroll"),
-    list: $("browse-list"),
-    state: $("browse-state"),
-    stateIcon: $("browse-state-icon"),
-    stateTitle: $("browse-state-title"),
-    stateText: $("browse-state-text"),
-    retry: $("browse-retry"),
-    drop: $("browse-drop"),
-    dropTarget: $("browse-drop-target"),
+    panes: $("browse-panes"),
+    divider: $("browse-divider"),
     selection: $("browse-selection"),
     status: $("browse-status"),
-    upload: $("browse-upload"),
+    uploadButton: $("browse-upload"),
     uploadMenu: $("browse-upload-menu"),
-    download: $("browse-download"),
     downloadLabel: $("browse-download-label"),
+    actions: $("browse-actions"),
+    across: $("browse-across"),
     context: $("browse-context"),
-    dialog: $("browse-dialog"),
-    dialogForm: $("browse-dialog-form"),
-    dialogTitle: $("browse-dialog-title"),
-    dialogText: $("browse-dialog-text"),
-    dialogInput: $("browse-dialog-input"),
-    dialogError: $("browse-dialog-error"),
-    dialogCancel: $("browse-dialog-cancel"),
-    dialogGo: $("browse-dialog-go"),
   };
-
-  const panels = {};
-
-  const TYPES = [
-    ["image", "i-image", ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "tif", "tiff", "svg", "raw", "cr2", "nef", "arw", "dng", "avif", "ico"]],
-    ["video", "i-video", ["mp4", "mkv", "mov", "avi", "wmv", "webm", "m4v", "mpg", "mpeg", "flv", "3gp", "ts"]],
-    ["audio", "i-music", ["mp3", "flac", "wav", "aac", "ogg", "m4a", "wma", "opus", "aiff"]],
-    ["archive", "i-archive", ["zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "zst", "iso", "dmg", "cab"]],
-    ["text", "i-file-text", ["txt", "md", "pdf", "doc", "docx", "rtf", "odt", "csv", "xls", "xlsx", "ppt", "pptx", "json", "xml", "yml", "yaml", "log", "ini", "conf", "html", "css", "js", "ts", "py", "rs", "go", "java", "c", "cpp", "h", "sh", "ps1"]],
-  ];
-  const typeByExtension = new Map();
-  for (const [kind, icon, extensions] of TYPES) {
-    for (const extension of extensions) {
-      typeByExtension.set(extension, { kind, icon });
-    }
-  }
-
-  const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
   const state = {
     visible: false,
     started: false,
     remotes: [],
-    remote: "",
-    path: "",
-    entries: [],
-    selected: new Set(),
-    anchor: -1,
-    focus: -1,
-    loading: false,
-    updating: false,
-    token: 0,
-    error: false,
-    edit: null,
+    encrypted: new Set(),
+    split: false,
+    ratio: 0.5,
+    sort: { by: "name", descending: false },
+    dragging: false,
   };
+  const panes = [];
+  const fileDrop = { row: null };
+  let active = null;
 
   function bridge() {
     return window.rcloneGui;
   }
 
-  const cache = (() => {
-    const KEY = "glasswing.browseCache.v1";
-    const MAX_FOLDERS = 150;
-    const MAX_ENTRIES = 200000;
-    const MAX_PERSISTED_ENTRIES = 5000;
-    let saveTimer = null;
-    let total = 0;
-    const folders = new Map();
-
-    try {
-      const saved = JSON.parse(localStorage.getItem(KEY) || "[]");
-      for (const item of Array.isArray(saved) ? saved : []) {
-        if (Array.isArray(item) && typeof item[0] === "string" && Array.isArray(item[1]?.entries)) {
-          folders.set(item[0], { entries: item[1].entries, fetchedAt: Number(item[1].fetchedAt) || 0 });
-          total += item[1].entries.length;
-        }
-      }
-    } catch {
-      folders.clear();
-      total = 0;
-    }
-
-    function key(remote, path) {
-      return `${remote}:${path}`;
-    }
-
-    function persist() {
-      saveTimer = null;
-      const kept = [...folders].filter(([, folder]) => folder.entries.length <= MAX_PERSISTED_ENTRIES);
-      while (kept.length) {
-        try {
-          localStorage.setItem(KEY, JSON.stringify(kept));
-          return;
-        } catch {
-          kept.splice(0, Math.ceil(kept.length / 2));
-        }
-      }
-      try {
-        localStorage.removeItem(KEY);
-      } catch {}
-    }
-
-    function schedule() {
-      clearTimeout(saveTimer);
-      saveTimer = setTimeout(persist, 750);
-    }
-
-    function remove(name) {
-      const folder = folders.get(name);
-      if (folder) {
-        total -= folder.entries.length;
-        folders.delete(name);
-      }
-    }
-
-    function get(remote, path) {
-      const name = key(remote, path);
-      const folder = folders.get(name);
-      if (!folder) {
-        return null;
-      }
-      folders.delete(name);
-      folders.set(name, folder);
-      return folder.entries;
-    }
-
-    function set(remote, path, entries) {
-      const name = key(remote, path);
-      remove(name);
-      if (entries.length > MAX_ENTRIES) {
-        schedule();
-        return;
-      }
-      folders.set(name, { entries, fetchedAt: Date.now() });
-      total += entries.length;
-      while (folders.size > MAX_FOLDERS || total > MAX_ENTRIES) {
-        remove(folders.keys().next().value);
-      }
-      schedule();
-    }
-
-    function drop(remote, path = "", { keepFolder = false } = {}) {
-      const name = key(remote, path);
-      const prefix = path ? `${name}/` : name;
-      for (const existing of [...folders.keys()]) {
-        if ((existing === name && !keepFolder) || (existing !== name && existing.startsWith(prefix))) {
-          remove(existing);
-        }
-      }
-      schedule();
-    }
-
-    function keepRemotes(remotes) {
-      const known = new Set(remotes);
-      for (const existing of [...folders.keys()]) {
-        if (!known.has(existing.slice(0, existing.indexOf(":")))) {
-          remove(existing);
-        }
-      }
-      schedule();
-    }
-
-    function flush() {
-      if (saveTimer) {
-        clearTimeout(saveTimer);
-        persist();
-      }
-    }
-
-    return { get, set, drop, keepRemotes, flush };
-  })();
-
-  function sameEntries(left, right) {
-    if (left.length !== right.length) {
-      return false;
-    }
-    return left.every((entry, index) => {
-      const other = right[index];
-      return (
-        entry.name === other.name &&
-        entry.isDir === other.isDir &&
-        entry.size === other.size &&
-        entry.modTime === other.modTime
-      );
-    });
+  function visiblePanes() {
+    return state.split ? panes : [panes[0]];
   }
 
-  function saveLocation() {
+  function otherPane(pane) {
+    return state.split ? panes.find((other) => other !== pane) : null;
+  }
+
+  function otherSide(pane) {
+    return pane === panes[0] ? "right" : "left";
+  }
+
+  function save() {
+    if (!state.started) {
+      return;
+    }
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify({ remote: state.remote, path: state.path }));
+      localStorage.setItem(
+        STORE_KEY,
+        JSON.stringify({
+          panes: panes.map(({ remote, path }) => ({ remote, path })),
+          active: panes.indexOf(active),
+          split: state.split,
+          ratio: state.ratio,
+          sort: state.sort,
+        }),
+      );
     } catch {}
   }
 
-  function savedLocation() {
+  function readSaved() {
+    let saved = {};
     try {
-      const saved = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
-      return { remote: String(saved.remote || ""), path: String(saved.path || "") };
-    } catch {
-      return { remote: "", path: "" };
-    }
+      saved = JSON.parse(localStorage.getItem(STORE_KEY) || "{}") || {};
+    } catch {}
+    const places = Array.isArray(saved.panes) ? saved.panes : [saved];
+    const clean = (place) => ({ remote: String(place?.remote || ""), path: String(place?.path || "") });
+    return {
+      panes: [clean(places[0]), clean(places[1])],
+      active: saved.active === 1 ? 1 : 0,
+      split: saved.split === true,
+      ratio: Number.isFinite(saved.ratio) ? saved.ratio : 0.5,
+      sort: ["name", "size", "modified"].includes(saved.sort?.by)
+        ? { by: saved.sort.by, descending: Boolean(saved.sort.descending) }
+        : state.sort,
+    };
   }
 
-  function formatBytes(bytes) {
-    if (!Number.isFinite(bytes) || bytes < 0) {
-      return "—";
-    }
-    const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
-    let value = bytes;
-    let unit = 0;
-    while (value >= 1024 && unit < units.length - 1) {
-      value /= 1024;
-      unit += 1;
-    }
-    const digits = unit === 0 || value >= 100 ? 0 : value >= 10 ? 1 : 2;
-    return `${value.toFixed(digits)} ${units[unit]}`;
-  }
-
-  function formatDate(value) {
-    if (!value) {
-      return "";
-    }
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? "" : dateFormat.format(date);
-  }
-
-  function plural(count, word) {
-    return `${count} ${word}${count === 1 ? "" : "s"}`;
-  }
-
-  function fileType(entry) {
-    if (entry.isDir) {
-      return { kind: "folder", icon: "i-folder" };
-    }
-    const dot = entry.name.lastIndexOf(".");
-    const extension = dot > 0 ? entry.name.slice(dot + 1).toLowerCase() : "";
-    return typeByExtension.get(extension) || { kind: "file", icon: "i-file" };
-  }
-
-  function location(path = state.path) {
-    return path ? `${state.remote}:${path}` : `${state.remote}:`;
-  }
-
-  function svgIcon(id, className = "icon") {
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", className);
-    svg.setAttribute("aria-hidden", "true");
-    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-    use.setAttribute("href", `#${id}`);
-    svg.append(use);
-    return svg;
-  }
-
-  function showState({ icon, title, text = "", action = null, error = false }) {
-    ui.list.replaceChildren();
-    state.error = error;
-    ui.state.classList.remove("hidden");
-    ui.state.classList.toggle("is-error", error);
-    ui.state.classList.toggle("is-loading", icon === "loading");
-    ui.stateIcon.setAttribute("href", `#${icon === "loading" ? "i-refresh" : icon}`);
-    ui.stateTitle.textContent = title;
-    ui.stateText.textContent = text;
-    ui.retry.classList.toggle("hidden", !action);
-    if (action) {
-      ui.retry.lastChild.textContent = ` ${action.label}`;
-      ui.retry.onclick = action.run;
-    }
-  }
-
-  function hideState() {
-    state.error = false;
-    ui.state.classList.add("hidden");
-    ui.state.classList.remove("is-loading");
-  }
-
-  function renderCrumbs() {
-    const parts = state.path ? state.path.split("/") : [];
-    const crumbs = [];
-    const root = document.createElement("button");
-    root.type = "button";
-    root.className = "browse-crumb browse-crumb-root";
-    root.append(svgIcon("i-cloud", "icon icon-sm"), document.createTextNode(state.remote || "No remote"));
-    root.dataset.path = "";
-    crumbs.push(root);
-    parts.forEach((part, index) => {
-      const separator = document.createElement("span");
-      separator.className = "browse-crumb-sep";
-      separator.append(svgIcon("i-chevron-right", "icon icon-xs"));
-      const crumb = document.createElement("button");
-      crumb.type = "button";
-      crumb.className = "browse-crumb";
-      crumb.textContent = part;
-      crumb.title = part;
-      crumb.dataset.path = parts.slice(0, index + 1).join("/");
-      crumbs.push(separator, crumb);
-    });
-    const last = crumbs[crumbs.length - 1];
-    last.classList.add("is-current");
-    last.setAttribute("aria-current", "page");
-    ui.crumbs.replaceChildren(...crumbs);
-    ui.crumbs.scrollLeft = ui.crumbs.scrollWidth;
-    ui.up.disabled = !state.remote || !state.path;
-    ui.refresh.disabled = !state.remote;
-  }
-
-  function createRow(entry, index) {
-    const type = fileType(entry);
-    const row = document.createElement("li");
-    row.className = `browse-row type-${type.kind}`;
-    row.setAttribute("role", "option");
-    row.dataset.index = String(index);
-    row.title = entry.isDir ? `${entry.name} — double-click to open` : entry.name;
-
-    const tile = document.createElement("span");
-    tile.className = "browse-tile";
-    tile.append(svgIcon(type.icon, "icon icon-sm"));
-
-    const name = document.createElement("span");
-    name.className = "browse-name";
-    name.textContent = entry.name;
-
-    const size = document.createElement("span");
-    size.className = "browse-col-size";
-    size.textContent = entry.isDir ? "—" : formatBytes(entry.size ?? NaN);
-
-    const modified = document.createElement("span");
-    modified.className = "browse-modified";
-    modified.textContent = formatDate(entry.modTime);
-
-    row.append(tile, name, size, modified);
-    return row;
-  }
-
-  function renderList() {
-    if (!state.entries.length) {
-      showState({ icon: "i-folder", title: "This folder is empty", text: "Upload files or drop them here to add some." });
+  function activate(pane) {
+    if (active === pane) {
       return;
     }
-    hideState();
-    const fragment = document.createDocumentFragment();
-    state.entries.forEach((entry, index) => fragment.append(createRow(entry, index)));
-    ui.list.replaceChildren(fragment);
-    syncSelection();
-  }
-
-  function rows() {
-    return ui.list.children;
-  }
-
-  function syncSelection() {
-    const list = rows();
-    for (let index = 0; index < list.length; index += 1) {
-      const row = list[index];
-      const selected = state.selected.has(state.entries[index]?.name);
-      row.classList.toggle("is-selected", selected);
-      row.setAttribute("aria-selected", String(selected));
-      row.classList.toggle("is-focus", index === state.focus);
+    active = pane;
+    for (const other of panes) {
+      other.root.classList.toggle("is-active", other === pane);
     }
     renderFooter();
+    save();
   }
 
-  function selectedEntries() {
-    return state.entries.filter((entry) => state.selected.has(entry.name));
+  function setRatio(ratio) {
+    state.ratio = Math.min(0.75, Math.max(0.25, ratio));
+    ui.panes.style.setProperty("--ratio", String(state.ratio));
+    ui.divider.setAttribute("aria-valuenow", String(Math.round(state.ratio * 100)));
+  }
+
+  function setSplit(split) {
+    const [first, second] = panes;
+    state.split = split;
+    ui.panes.classList.toggle("is-split", split);
+    second.root.classList.toggle("hidden", !split);
+    ui.divider.classList.toggle("hidden", !split);
+    ui.across.classList.toggle("hidden", !split);
+    for (const pane of panes) {
+      pane.ui.split.classList.toggle("is-on", split);
+      pane.ui.split.setAttribute("aria-pressed", String(split));
+    }
+    if (!split) {
+      activate(first);
+    } else if (second.remote && state.remotes.includes(second.remote)) {
+      void second.open(second.remote, second.path, { keepSelection: true });
+    } else if (first.remote) {
+      void second.open(first.remote, first.path);
+    }
+    renderFooter();
+    save();
+  }
+
+  function targetOf(pane) {
+    const selected = pane.selectedEntries();
+    return selected.length === 1 ? pane.pathOf(selected[0]) : pane.path;
+  }
+
+  function actionStates(pane) {
+    const selected = pane.selectedEntries();
+    const ready = pane.isReady();
+    const some = ready && selected.length > 0;
+    const single = ready && selected.length === 1;
+    const folder = single && selected[0].isDir;
+    const other = otherPane(pane);
+    const otherReady = Boolean(other?.isReady()) && !other.search;
+    const free = !actions.isTransferring();
+    const folderShown = ready && !pane.search;
+    const onePath = ready && selected.length <= 1;
+    return {
+      open: folder,
+      "open-app": single && !folder,
+      preview: single && window.FilePreview.supports(selected[0]),
+      download: some,
+      "copy-across": some && otherReady,
+      "move-across": some && otherReady,
+      compare: folderShown && otherReady,
+      "copy-to": some,
+      "move-to": some,
+      reveal: single && Boolean(pane.search),
+      rename: single && !pane.search && free,
+      bookmark: folder,
+      measure: selected.length ? some && selected.some((entry) => entry.isDir) : folderShown,
+      space: folder || (folderShown && !selected.length),
+      "copy-path": onePath,
+      "use-source": onePath,
+      "use-destination": onePath,
+      delete: some && free,
+      "new-folder": folderShown,
+      "upload-files": folderShown,
+      "upload-folder": folderShown,
+      refresh: ready,
+    };
+  }
+
+  function renderSelection() {
+    const selected = active.selectedEntries();
+    if (!selected.length) {
+      ui.selection.textContent = active.remote && !active.error ? "Nothing selected" : "";
+      return;
+    }
+    const files = selected.filter((entry) => !entry.isDir);
+    const folders = selected.filter((entry) => entry.isDir);
+    const measured = folders.map((entry) => window.FolderSizes.get(active.remote, active.pathOf(entry))).filter(Boolean);
+    const sizes = [...files.map((entry) => entry.size || 0), ...measured.map((size) => size.bytes)];
+    const parts = [];
+    if (files.length) {
+      parts.push(plural(files.length, "file"));
+    }
+    if (folders.length) {
+      parts.push(plural(folders.length, "folder"));
+    }
+    if (sizes.length) {
+      const total = sizes.reduce((sum, size) => sum + size, 0);
+      parts.push(`${formatBytes(total)}${measured.length < folders.length ? "+" : ""}`);
+    }
+    const strong = document.createElement("strong");
+    strong.textContent = `${selected.length} selected`;
+    ui.selection.replaceChildren(strong, document.createTextNode(` · ${parts.join(" · ")}`));
   }
 
   function renderFooter() {
-    const selected = selectedEntries();
+    if (!active) {
+      return;
+    }
     let status = "";
-    if (state.remote && !state.error) {
-      if (state.loading) {
-        status = "Loading…";
-      } else {
-        status = plural(state.entries.length, "item");
-        if (state.updating) {
-          status += " · updating…";
-        }
-      }
+    if (active.remote && !active.error && !active.search) {
+      status = active.loading ? "Loading…" : `${plural(active.entries.length, "item")}${active.updating ? " · updating…" : ""}`;
     }
     ui.status.textContent = status;
     ui.status.classList.toggle("is-visible", Boolean(status));
-    if (!state.remote || state.error) {
-      ui.selection.textContent = "";
-    } else if (selected.length) {
-      const files = selected.filter((entry) => !entry.isDir);
-      const folders = selected.length - files.length;
-      const bytes = files.reduce((sum, entry) => sum + (entry.size || 0), 0);
-      const parts = [];
-      if (files.length) {
-        parts.push(`${plural(files.length, "file")} · ${formatBytes(bytes)}`);
-      }
-      if (folders) {
-        parts.push(plural(folders, "folder"));
-      }
-      ui.selection.replaceChildren();
-      const strong = document.createElement("strong");
-      strong.textContent = `${selected.length} selected`;
-      ui.selection.append(strong, document.createTextNode(` · ${parts.join(" + ")}`));
-    } else {
-      ui.selection.textContent = "Nothing selected";
+    renderSelection();
+    const states = actionStates(active);
+    for (const button of ui.actions.querySelectorAll("[data-action]")) {
+      button.disabled = !states[button.dataset.action];
     }
-    ui.download.disabled = !selected.length;
-    ui.downloadLabel.textContent = selected.length > 1 ? `Download ${selected.length}` : "Download";
-    ui.upload.disabled = !state.remote;
-  }
-
-  function showListing(path, entries, { resetScroll = false, select = "" } = {}) {
-    const focusName = state.entries[state.focus]?.name;
-    const anchorName = state.entries[state.anchor]?.name;
-    state.path = path;
-    state.entries = entries;
-    const names = new Set(entries.map((entry) => entry.name));
-    for (const name of state.selected) {
-      if (!names.has(name)) {
-        state.selected.delete(name);
-      }
+    ui.uploadButton.disabled = !states["upload-files"];
+    ui.downloadLabel.textContent = active.selected.size > 1 ? `Download ${active.selected.size}` : "Download";
+    const side = otherSide(active);
+    for (const [action, label] of [["copy-across", "Copy"], ["move-across", "Move"]]) {
+      const button = ui.actions.querySelector(`[data-action="${action}"]`);
+      button.textContent = side === "right" ? `${label} →` : `← ${label}`;
+      button.title = `${label} to the ${side} side`;
     }
-    state.focus = focusName === undefined ? -1 : entries.findIndex((entry) => entry.name === focusName);
-    state.anchor = anchorName === undefined ? -1 : entries.findIndex((entry) => entry.name === anchorName);
-    saveLocation();
-    renderCrumbs();
-    renderList();
-    if (resetScroll) {
-      ui.scroll.scrollTop = 0;
-    }
-    const selectIndex = select ? entries.findIndex((entry) => entry.name === select) : -1;
-    if (selectIndex >= 0) {
-      selectOnly(selectIndex);
-      rows()[selectIndex]?.scrollIntoView({ block: "nearest" });
-    }
-  }
-
-  async function open(remote, path = "", { keepSelection = false, select = "" } = {}) {
-    if (!remote) {
-      return;
-    }
-    const token = ++state.token;
-    const sameFolder = remote === state.remote && path === state.path;
-    state.remote = remote;
-    state.path = path;
-    if (!keepSelection || !sameFolder) {
-      state.selected.clear();
-      state.anchor = -1;
-      state.focus = -1;
-    }
-    ui.remote.value = remote;
-    const cached = cache.get(remote, path);
-    if (cached) {
-      state.loading = false;
-      showListing(path, cached, { resetScroll: !sameFolder, select });
-    } else {
-      state.loading = true;
-      renderCrumbs();
-    }
-    state.updating = true;
-    renderFooter();
-    ui.refresh.classList.add("is-spinning");
-    const slow = setTimeout(() => {
-      if (token === state.token && state.loading) {
-        showState({ icon: "loading", title: "Loading…", text: location() });
-      }
-    }, 180);
-    try {
-      const listing = await bridge().listDir(remote, path);
-      cache.set(remote, listing.path, listing.entries);
-      if (listing.path !== path) {
-        cache.drop(remote, path);
-      }
-      if (token !== state.token) {
-        return;
-      }
-      if (!cached || listing.path !== path || !sameEntries(cached, listing.entries)) {
-        showListing(listing.path, listing.entries, {
-          resetScroll: !sameFolder && !cached,
-          select: cached ? "" : select,
-        });
-      }
-    } catch (error) {
-      cache.drop(remote, path);
-      if (token !== state.token) {
-        return;
-      }
-      state.entries = [];
-      showState({
-        icon: "i-cloud",
-        title: `Couldn't open ${location()}`,
-        text: error.message || "rclone returned an error.",
-        action: { label: "Try again", run: () => open(state.remote, state.path) },
-        error: true,
-      });
-    } finally {
-      clearTimeout(slow);
-      if (token === state.token) {
-        state.loading = false;
-        state.updating = false;
-        ui.refresh.classList.remove("is-spinning");
-        renderFooter();
-      }
-    }
-  }
-
-  function goUp() {
-    if (!state.path) {
-      return;
-    }
-    const parts = state.path.split("/");
-    const left = parts.pop();
-    void open(state.remote, parts.join("/"), { select: left });
-  }
-
-  function openEntry(index) {
-    const entry = state.entries[index];
-    if (entry?.isDir) {
-      open(state.remote, state.path ? `${state.path}/${entry.name}` : entry.name);
-    }
-  }
-
-  function selectOnly(index) {
-    state.selected = new Set(state.entries[index] ? [state.entries[index].name] : []);
-    state.anchor = index;
-    state.focus = index;
-    syncSelection();
-  }
-
-  function selectRange(from, to, additive) {
-    const [start, end] = from <= to ? [from, to] : [to, from];
-    if (!additive) {
-      state.selected.clear();
-    }
-    for (let index = start; index <= end; index += 1) {
-      state.selected.add(state.entries[index].name);
-    }
-    state.focus = to;
-    syncSelection();
-  }
-
-  function onRowClick(event) {
-    const row = event.target.closest(".browse-row");
-    if (!row) {
-      if (event.target === ui.list || event.target === ui.scroll) {
-        state.selected.clear();
-        syncSelection();
-      }
-      return;
-    }
-    const index = Number(row.dataset.index);
-    const name = state.entries[index].name;
-    if (event.shiftKey && state.anchor >= 0) {
-      selectRange(state.anchor, index, event.ctrlKey);
-    } else if (event.ctrlKey) {
-      if (state.selected.has(name)) {
-        state.selected.delete(name);
-      } else {
-        state.selected.add(name);
-      }
-      state.anchor = index;
-      state.focus = index;
-      syncSelection();
-    } else {
-      selectOnly(index);
-    }
-    ui.list.focus({ preventScroll: true });
-  }
-
-  function moveFocus(step, extend) {
-    if (!state.entries.length) {
-      return;
-    }
-    const current = state.focus < 0 ? (step > 0 ? -1 : state.entries.length) : state.focus;
-    const next = Math.max(0, Math.min(state.entries.length - 1, current + step));
-    if (extend) {
-      if (state.anchor < 0) {
-        state.anchor = Math.max(0, current);
-      }
-      selectRange(state.anchor, next, false);
-    } else {
-      selectOnly(next);
-    }
-    rows()[next]?.scrollIntoView({ block: "nearest" });
   }
 
   function closeContext() {
     ui.context.classList.add("hidden");
   }
 
-  function onContextMenu(event) {
-    if (!state.remote || state.error || state.loading) {
-      return;
+  function closeMenus() {
+    closeContext();
+    window.Bookmarks.close();
+  }
+
+  function isOffered(action, states, pane, selected) {
+    if (ONLY_ON_BLANK.has(action)) {
+      return states[action] && !selected.length;
     }
+    if (ONLY_ON_ITEMS.has(action)) {
+      return states[action] && selected.length > 0;
+    }
+    if (action === "compare") {
+      return states.compare && states.open;
+    }
+    if (action === "delete") {
+      return selected.length > 0;
+    }
+    if (action === "rename") {
+      return selected.length === 1 && !pane.search;
+    }
+    return states[action];
+  }
+
+  function openMenu(pane, left, top) {
     setUploadMenu(false);
-    let row = event.target.closest(".browse-row");
-    let { clientX, clientY } = event;
-    if (event.target === ui.list && event.button !== 2 && state.focus >= 0) {
-      row = rows()[state.focus];
-      const box = row.getBoundingClientRect();
-      clientX = box.left + 60;
-      clientY = box.top + box.height / 2;
-    }
-    if (row) {
-      const index = Number(row.dataset.index);
-      if (!state.selected.has(state.entries[index].name)) {
-        selectOnly(index);
-      }
-    } else {
-      state.selected.clear();
-      syncSelection();
-    }
-
-    const selected = selectedEntries();
-    const single = selected.length === 1;
-    const transferring = isTransferring();
-    const show = {
-      open: single && selected[0].isDir,
-      download: selected.length > 0,
-      rename: single,
-      delete: selected.length > 0,
-      "upload-files": true,
-      "upload-folder": true,
-      refresh: !selected.length,
+    activate(pane);
+    const selected = pane.selectedEntries();
+    const states = actionStates(pane);
+    const side = otherSide(pane);
+    const what = selected.length > 1 ? ` ${selected.length} items` : "";
+    const marked = states.bookmark && window.Bookmarks.has(pane.remote, pane.pathOf(selected[0]));
+    const labels = {
+      "copy-across": `Copy${what} to the ${side}`,
+      "move-across": `Move${what} to the ${side}`,
+      compare: `Compare with the ${side}`,
+      bookmark: marked ? "Remove bookmark" : "Add bookmark",
+      download: `Download${what}`,
+      delete: `Delete${what}`,
     };
-    for (const button of ui.context.querySelectorAll("[data-action]")) {
-      const { action } = button.dataset;
-      button.classList.toggle("hidden", !show[action]);
-      button.disabled = transferring && (action === "rename" || action === "delete");
+    let group = false;
+    let divider = null;
+    for (const child of ui.context.children) {
+      const { action } = child.dataset;
+      if (!action) {
+        child.classList.add("hidden");
+        divider = group ? child : divider;
+        group = false;
+        continue;
+      }
+      const offered = isOffered(action, states, pane, selected);
+      child.classList.toggle("hidden", !offered);
+      child.disabled = !states[action];
+      if (labels[action]) {
+        child.querySelector("span").textContent = labels[action];
+      }
+      if (offered) {
+        divider?.classList.remove("hidden");
+        divider = null;
+        group = true;
+      }
     }
-    ui.context.querySelector(".browse-context-divider").classList.toggle("hidden", !selected.length);
-
     ui.context.classList.remove("hidden");
-    const left = Math.min(clientX, window.innerWidth - ui.context.offsetWidth - 8);
-    const top = Math.min(clientY, window.innerHeight - ui.context.offsetHeight - 8);
-    ui.context.style.left = `${Math.max(8, left)}px`;
-    ui.context.style.top = `${Math.max(8, top)}px`;
+    ui.context.scrollTop = 0;
+    placeMenu(ui.context, left, top);
     ui.context.querySelector("button:not(.hidden):not(:disabled)")?.focus({ preventScroll: true });
   }
 
   function runAction(action) {
-    closeContext();
-    ui.list.focus({ preventScroll: true });
-    const actions = {
-      open: () => openEntry(state.entries.findIndex((entry) => state.selected.has(entry.name))),
-      download,
-      rename: askRename,
-      delete: askDelete,
-      "upload-files": () => pickAndUpload("files"),
-      "upload-folder": () => pickAndUpload("folder"),
-      refresh: () => open(state.remote, state.path, { keepSelection: true }),
+    const pane = active;
+    const [entry] = pane.selectedEntries();
+    const { remote } = pane;
+    const here = { remote, path: pane.path };
+    closeMenus();
+    setUploadMenu(false);
+    pane.focusList();
+    const run = {
+      open: () => pane.openEntry(entry),
+      "open-app": () => openWithApp(pane, entry),
+      preview: () => previewEntry(pane, entry),
+      download: () => actions.download(pane.selection()),
+      "copy-across": () => placeAcross(pane, "copy"),
+      "move-across": () => placeAcross(pane, "move"),
+      compare: compareSides,
+      "copy-to": () => actions.pickAndPlace(pane.selection(), "copy"),
+      "move-to": () => actions.pickAndPlace(pane.selection(), "move"),
+      reveal: () => pane.reveal(remote, pane.pathOf(entry)),
+      rename: () => askRename(pane),
+      bookmark: () => window.Bookmarks.toggle(remote, pane.pathOf(entry)),
+      measure: () => measure(pane),
+      space: () => window.SpaceView.open(remote, targetOf(pane), openRemote),
+      "copy-path": () => copyPath(location(remote, targetOf(pane))),
+      "use-source": () => window.usePathInJob("source", location(remote, targetOf(pane))),
+      "use-destination": () => window.usePathInJob("destination", location(remote, targetOf(pane))),
+      delete: () => actions.askDelete(pane.selection()),
+      "new-folder": () => actions.askNewFolder(here),
+      "upload-files": () => actions.pickAndUpload(here, "files"),
+      "upload-folder": () => actions.pickAndUpload(here, "folder"),
+      refresh: () => pane.refresh(),
     };
-    void actions[action]();
+    void run[action]();
   }
 
-  function showDialog(edit) {
-    state.edit = { remote: state.remote, path: state.path, busy: false, ...edit };
-    const renaming = edit.kind === "rename";
-    ui.dialogInput.classList.toggle("hidden", !renaming);
-    ui.dialogForm.classList.toggle("error", !renaming);
-    ui.dialogGo.classList.toggle("btn-run", renaming);
-    ui.dialogGo.classList.toggle("btn-danger-solid", !renaming);
-    ui.dialogTitle.textContent = edit.title;
-    ui.dialogText.textContent = edit.text || "";
-    renderDialog();
-    ui.dialog.classList.remove("hidden");
-    ui.dialog.setAttribute("aria-hidden", "false");
-  }
-
-  function renderDialog(error = "") {
-    const { kind, busy } = state.edit;
-    const labels = kind === "rename" ? ["Rename", "Renaming…"] : ["Delete", "Deleting…"];
-    ui.dialogGo.textContent = labels[busy ? 1 : 0];
-    ui.dialogGo.disabled = busy;
-    ui.dialogCancel.disabled = busy;
-    ui.dialogInput.disabled = busy;
-    ui.dialogError.textContent = error;
-    ui.dialogError.classList.toggle("hidden", !error);
-  }
-
-  function closeDialog() {
-    if (!state.edit || state.edit.busy) {
-      return;
-    }
-    state.edit = null;
-    ui.dialog.classList.add("hidden");
-    ui.dialog.setAttribute("aria-hidden", "true");
-    ui.list.focus({ preventScroll: true });
-  }
-
-  function askDelete() {
-    const items = selectedEntries().map(({ name, isDir }) => ({ name, isDir }));
-    if (!items.length || isTransferring()) {
-      return;
-    }
-    const folders = items.some((item) => item.isDir);
-    const contents = folders ? `Everything inside ${items.length === 1 ? "it" : "the folders"} goes too. ` : "";
-    showDialog({
-      kind: "delete",
-      items,
-      title: items.length === 1 ? `Delete "${items[0].name}"?` : `Delete ${items.length} items?`,
-      text: `${contents}Most remotes don't have a recycle bin, so this usually can't be undone.`,
-    });
-    ui.dialogCancel.focus();
-  }
-
-  function askRename() {
-    const [entry, ...others] = selectedEntries();
-    if (!entry || others.length || isTransferring()) {
-      return;
-    }
-    showDialog({ kind: "rename", name: entry.name, isDir: entry.isDir, title: `Rename ${entry.isDir ? "folder" : "file"}` });
-    ui.dialogInput.value = entry.name;
-    ui.dialogInput.focus();
-    const dot = entry.isDir ? -1 : entry.name.lastIndexOf(".");
-    ui.dialogInput.setSelectionRange(0, dot > 0 ? dot : entry.name.length);
-  }
-
-  function applyEdit(edit, entries, gone, select = "") {
-    for (const item of gone) {
-      cache.drop(edit.remote, edit.path ? `${edit.path}/${item}` : item);
-    }
-    cache.set(edit.remote, edit.path, entries);
-    void open(edit.remote, edit.path, { keepSelection: true, select });
-  }
-
-  async function submitDelete(edit) {
-    const result = await bridge().deleteEntries(edit.remote, edit.path, edit.items);
-    const gone = new Set(result.deleted);
-    edit.items = edit.items.filter((item) => !gone.has(item.name));
-    applyEdit(edit, state.entries.filter((entry) => !gone.has(entry.name)), result.deleted);
-    if (result.error) {
-      throw new Error(result.error);
-    }
-  }
-
-  async function submitRename(edit) {
-    const newName = ui.dialogInput.value.trim();
-    if (newName === edit.name) {
-      return;
-    }
-    if (!newName || /[\\/]/.test(newName)) {
-      throw new Error("A name can't be empty or contain / or \\.");
-    }
-    await bridge().renameEntry(edit.remote, edit.path, edit.name, newName);
-    const entries = state.entries
-      .map((entry) => (entry.name === edit.name ? { ...entry, name: newName } : entry))
-      .sort(
-        (left, right) =>
-          Number(right.isDir) - Number(left.isDir) || left.name.toLowerCase().localeCompare(right.name.toLowerCase()),
-      );
-    applyEdit(edit, entries, [edit.name], newName);
-  }
-
-  async function submitDialog(event) {
-    event.preventDefault();
-    const { edit } = state;
-    if (!edit || edit.busy) {
-      return;
-    }
-    edit.busy = true;
-    renderDialog();
+  async function copyPath(path) {
     try {
-      await (edit.kind === "rename" ? submitRename(edit) : submitDelete(edit));
-      edit.busy = false;
-      closeDialog();
-    } catch (error) {
-      edit.busy = false;
-      renderDialog(error.message);
-      (edit.kind === "rename" ? ui.dialogInput : ui.dialogCancel).focus();
-    }
-  }
-
-  function onListKeydown(event) {
-    if (event.key === "Delete") {
-      event.preventDefault();
-      askDelete();
-      return;
-    }
-    if (event.key === "F2") {
-      event.preventDefault();
-      askRename();
-      return;
-    }
-    const page = Math.max(1, Math.floor(ui.scroll.clientHeight / 44) - 1);
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      moveFocus(event.key === "ArrowDown" ? 1 : -1, event.shiftKey);
-    } else if (event.key === "PageDown" || event.key === "PageUp") {
-      event.preventDefault();
-      moveFocus(event.key === "PageDown" ? page : -page, event.shiftKey);
-    } else if (event.key === "Home" || event.key === "End") {
-      event.preventDefault();
-      moveFocus(event.key === "Home" ? -state.entries.length : state.entries.length, event.shiftKey);
-    } else if (event.key === "Enter") {
-      event.preventDefault();
-      openEntry(state.focus);
-    } else if (event.key === "a" && event.ctrlKey) {
-      event.preventDefault();
-      state.selected = new Set(state.entries.map((entry) => entry.name));
-      syncSelection();
-    } else if (event.key === "Escape" && state.selected.size) {
-      event.stopPropagation();
-      state.selected.clear();
-      syncSelection();
-    }
-  }
-
-  function onDocumentKeydown(event) {
-    if (!state.visible || document.querySelector("dialog[open], .popup-root:not(.hidden)")) {
-      return;
-    }
-    const typing = event.target.closest?.("input, textarea, select, [contenteditable]");
-    if (event.key === "F5") {
-      event.preventDefault();
-      open(state.remote, state.path, { keepSelection: true });
-    } else if (event.key === "Backspace" && !typing) {
-      event.preventDefault();
-      goUp();
-    }
-  }
-
-  function fillRemotes() {
-    const current = state.remote;
-    const options = state.remotes.map((name) => {
-      const option = document.createElement("option");
-      option.value = name;
-      option.textContent = name;
-      return option;
-    });
-    ui.remote.replaceChildren(...options);
-    ui.remote.disabled = !state.remotes.length;
-    if (current && state.remotes.includes(current)) {
-      ui.remote.value = current;
-    }
-    void markEncrypted();
-  }
-
-  async function markEncrypted() {
-    try {
-      const entries = await bridge().listRemoteEntries();
-      const encrypted = new Set(entries.filter((entry) => entry.type === "crypt").map((entry) => entry.name));
-      for (const option of ui.remote.options) {
-        option.textContent = encrypted.has(option.value) ? `${option.value} 🔒` : option.value;
-      }
-    } catch {}
-  }
-
-  function showNoRemotes() {
-    state.remote = "";
-    state.path = "";
-    state.entries = [];
-    renderCrumbs();
-    renderFooter();
-    showState({
-      icon: "i-cloud",
-      title: "No remotes yet",
-      text: "Add a remote first, then browse it here.",
-      action: { label: "Manage remotes", run: () => $("manage-remotes")?.click() },
-    });
-  }
-
-  function setRemotes(list) {
-    state.remotes = Array.isArray(list) ? [...list] : [];
-    cache.keepRemotes(state.remotes);
-    fillRemotes();
-    if (!state.started) {
-      return;
-    }
-    if (!state.remotes.length) {
-      showNoRemotes();
-    } else if (!state.remotes.includes(state.remote)) {
-      open(state.remotes[0], "");
-    }
-  }
-
-  async function start() {
-    state.started = true;
-    if (!state.remotes.length) {
-      try {
-        state.remotes = await bridge().listRemotes();
-      } catch (error) {
-        showState({
-          icon: "i-cloud",
-          title: "Couldn't list your remotes",
-          text: error.message || "",
-          action: { label: "Try again", run: () => start() },
-        });
-        return;
-      }
-      fillRemotes();
-    }
-    if (!state.remotes.length) {
-      showNoRemotes();
-      return;
-    }
-    const saved = savedLocation();
-    const remote = state.remotes.includes(saved.remote) ? saved.remote : state.remotes[0];
-    await open(remote, remote === saved.remote ? saved.path : "");
-  }
-
-  function isTransferring() {
-    return Object.values(panels).some((panel) => panel.running);
-  }
-
-  async function download() {
-    const entries = selectedEntries();
-    const { remote, path } = state;
-    if (!entries.length) {
-      return;
-    }
-    let localDir;
-    try {
-      localDir = await bridge().pickFolder();
+      await navigator.clipboard.writeText(path);
+      window.Toast.show({ key: "copy-path", title: "Path copied", text: path, duration: 2500 });
     } catch {
+      window.Toast.show({ title: "Couldn't copy the path", text: path, tone: "error" });
+    }
+  }
+
+  function askRename(pane) {
+    const [entry, ...others] = pane.selectedEntries();
+    if (entry && !others.length && !pane.search) {
+      actions.askRename({ remote: pane.remote, path: pane.path }, entry);
+    }
+  }
+
+  function measure(pane) {
+    const folders = pane.selectedEntries().filter((entry) => entry.isDir);
+    const paths = folders.length ? folders.map((entry) => pane.pathOf(entry)) : [pane.path];
+    if (!folders.length) {
+      window.Toast.show({
+        key: `size-${pane.location()}`,
+        title: "Measuring this folder",
+        text: "Big folders can take a while. You can keep browsing.",
+        tone: "running",
+      });
+    }
+    window.FolderSizes.measure(pane.remote, paths, { announce: !folders.length });
+  }
+
+  function previewEntry(pane, entry) {
+    window.FilePreview.open(entry, {
+      remote: pane.remote,
+      path: pane.path,
+      files: () => pane.rows,
+      fileType,
+      formatBytes,
+      onSelect: (key) => pane.selectName(key),
+      onClose: () => pane.focusList(),
+    });
+  }
+
+  function openWithApp(pane, entry) {
+    const { name, size, modTime } = entry;
+    void actions.openWithApp({ remote: pane.remote, path: pane.pathOf(entry), name, size: size ?? null, modTime: modTime || "" });
+  }
+
+  function placeAcross(pane, kind) {
+    const { remote, path } = otherPane(pane);
+    return actions.place(pane.selection(), { remote, path }, kind);
+  }
+
+  function compareSides() {
+    const [left, right] = panes.map((pane) => {
+      const selected = pane.selectedEntries();
+      const folder = selected.length === 1 && selected[0].isDir;
+      return { pane, remote: pane.remote, path: folder ? pane.pathOf(selected[0]) : pane.path };
+    });
+    if (left.remote === right.remote && left.path === right.path) {
+      window.Toast.show({ title: "Both sides show the same folder", text: "Open another folder on one side first.", tone: "info" });
       return;
     }
-    if (!localDir) {
-      return;
-    }
-    panels.download.enqueue({
-      items: entries.map(({ name, isDir, size }) => ({ name, isDir, size: isDir ? null : size ?? null })),
-      request: {
-        kind: "download",
-        remote,
-        path,
-        items: entries.map(({ name, isDir }) => ({ name, isDir })),
-        localDir,
+    compare({ left, right });
+  }
+
+  function compare(request) {
+    window.FolderCompare.open({
+      ...request,
+      isEncrypted: (remote) => state.encrypted.has(remote),
+      onShow: (pane, remote, path) => {
+        const target = state.split ? pane : panes[0];
+        activate(target);
+        void target.reveal(remote, path);
+      },
+      onCopy: (copy) => {
+        const { left, right, method, oneWay } = copy.task;
+        void actions.copyCompared({ ...copy, again: () => compare({ left, right, method, oneWay, autoStart: true }) });
       },
     });
   }
 
-  async function upload(paths, { remote, path } = state) {
-    const localPaths = (paths || []).filter(Boolean);
-    if (!localPaths.length || !remote) {
-      return;
+  function dropTarget(source, from, { clientX, clientY, ctrlKey, altKey, shiftKey }) {
+    const element = document.elementFromPoint(clientX, clientY);
+    const pane = visiblePanes().find((candidate) => candidate.ui.table.contains(element));
+    if (!pane?.isReady()) {
+      return null;
     }
-    const items = await bridge().localItems(localPaths);
-    panels.upload.enqueue({ items, request: { kind: "upload", remote, path, localPaths } });
+    const folder = pane.folderRowAt(element);
+    const same = pane === source;
+    if (!folder && (same || pane.search)) {
+      return null;
+    }
+    const copying = same ? ctrlKey || altKey : !shiftKey;
+    const destination = { remote: pane.remote, path: folder ? pane.pathOf(folder.entry) : pane.path };
+    if (actions.whyNot(from, destination)) {
+      return null;
+    }
+    return {
+      pane,
+      destination,
+      row: folder?.row || null,
+      kind: copying ? "copy" : "move",
+      name: folder?.entry.name || pane.location(),
+    };
   }
 
-  async function pickAndUpload(kind) {
-    setUploadMenu(false);
-    const target = { remote: state.remote, path: state.path };
-    try {
-      if (kind === "folder") {
-        const folder = await bridge().pickFolder();
-        await upload(folder ? [folder] : [], target);
-      } else {
-        await upload(await bridge().pickFiles(), target);
+  function startDrag(pane, event, index) {
+    const origin = { x: event.clientX, y: event.clientY };
+    let last = event;
+    let from = null;
+    let ghost = null;
+    let target = null;
+    let frame = 0;
+
+    const mark = (next) => {
+      target?.row?.classList.remove("is-drop-folder");
+      target?.pane.root.classList.remove("is-drop-pane");
+      target = next;
+      (target?.row || target?.pane.root)?.classList.add(target.row ? "is-drop-folder" : "is-drop-pane");
+      const what = from.items.length === 1 ? from.entries[0].name : `${from.items.length} items`;
+      ghost.textContent = target ? `${target.kind === "move" ? "Move" : "Copy"} ${what} to ${target.name}` : what;
+      ghost.classList.toggle("is-allowed", Boolean(target));
+    };
+    const update = ({ ctrlKey, altKey, shiftKey }) => {
+      if (from) {
+        const { clientX, clientY } = last;
+        mark(dropTarget(pane, from, { clientX, clientY, ctrlKey, altKey, shiftKey }));
       }
-    } catch {}
+    };
+    const scroll = () => {
+      frame = requestAnimationFrame(scroll);
+      for (const { ui: parts } of visiblePanes()) {
+        const box = parts.scroll.getBoundingClientRect();
+        if (last.clientX < box.left || last.clientX > box.right || last.clientY < box.top || last.clientY > box.bottom) {
+          continue;
+        }
+        const above = box.top + DRAG_EDGE - last.clientY;
+        const below = last.clientY - (box.bottom - DRAG_EDGE);
+        if (above > 0 || below > 0) {
+          parts.scroll.scrollTop += above > 0 ? -above / 3 : below / 3;
+          update(last);
+        }
+      }
+    };
+    const lift = () => {
+      if (!pane.selected.has(keyOf(pane.rows[index]))) {
+        pane.selectOnly(index);
+      }
+      from = pane.selection();
+      ghost = document.createElement("div");
+      ghost.className = "browse-ghost";
+      document.body.append(ghost);
+      document.body.classList.add("is-dragging-rows");
+      state.dragging = true;
+      frame = requestAnimationFrame(scroll);
+    };
+    const finish = (dropped, buttonDown = false) => {
+      window.removeEventListener("pointermove", onMove, true);
+      window.removeEventListener("pointerup", onUp, true);
+      window.removeEventListener("pointercancel", onCancel, true);
+      window.removeEventListener("blur", onCancel);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("keyup", onKey, true);
+      if (!from) {
+        return;
+      }
+      const result = target;
+      mark(null);
+      ghost.remove();
+      document.body.classList.remove("is-dragging-rows");
+      cancelAnimationFrame(frame);
+      state.dragging = false;
+      window.BrowsePane.swallowClick(buttonDown);
+      if (dropped && result) {
+        activate(result.pane);
+        void actions.place(from, result.destination, result.kind);
+      }
+    };
+    const onMove = (move) => {
+      last = move;
+      if (!from && Math.hypot(move.clientX - origin.x, move.clientY - origin.y) < DRAG_THRESHOLD) {
+        return;
+      }
+      if (!from) {
+        lift();
+      }
+      move.preventDefault();
+      ghost.style.transform = `translate(${move.clientX + 14}px, ${move.clientY + 14}px)`;
+      update(move);
+    };
+    const onUp = (up) => {
+      last = up;
+      update(up);
+      finish(true);
+    };
+    const onCancel = () => finish(false);
+    const onKey = (key) => {
+      if (key.key === "Escape" && from) {
+        key.preventDefault();
+        key.stopPropagation();
+        finish(false, true);
+      } else {
+        update(key);
+      }
+    };
+    window.addEventListener("pointermove", onMove, true);
+    window.addEventListener("pointerup", onUp, true);
+    window.addEventListener("pointercancel", onCancel, true);
+    window.addEventListener("blur", onCancel);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("keyup", onKey, true);
   }
 
-  function onUploaded({ remote, path }) {
-    cache.drop(remote, path || "", { keepFolder: true });
-    if (remote === state.remote && path === state.path) {
-      open(remote, path, { keepSelection: true });
+  function markFileDrop(target) {
+    const row = target?.folder?.row || null;
+    if (fileDrop.row !== row) {
+      fileDrop.row?.classList.remove("is-drop-folder");
+      row?.classList.add("is-drop-folder");
+      fileDrop.row = row;
+    }
+    for (const pane of panes) {
+      pane.showDrop(target?.pane === pane && !row ? pane.location() : "");
+    }
+  }
+
+  function fileDropTarget(position) {
+    if (!state.visible || !position || document.querySelector(".popup-root:not(.hidden)")) {
+      return null;
+    }
+    const scale = IS_WINDOWS ? window.devicePixelRatio : 1;
+    const element = document.elementFromPoint(position.x / scale, position.y / scale);
+    const under = visiblePanes().find((pane) => pane.root.contains(element));
+    const pane = under || (state.split ? null : panes[0]);
+    if (!pane?.isReady() || pane.search) {
+      return null;
+    }
+    return { pane, folder: IS_WINDOWS ? pane.folderRowAt(element) : null };
+  }
+
+  function onFileDrop(event) {
+    const target = event.type === "leave" ? null : fileDropTarget(event.position);
+    markFileDrop(event.type === "drop" ? null : target);
+    if (event.type === "drop" && target) {
+      const { pane, folder } = target;
+      activate(pane);
+      void actions.upload(event.paths, { remote: pane.remote, path: folder ? pane.pathOf(folder.entry) : pane.path });
     }
   }
 
   function setUploadMenu(open) {
     ui.uploadMenu.classList.toggle("hidden", !open);
-    ui.upload.setAttribute("aria-expanded", String(open));
+    ui.uploadButton.setAttribute("aria-expanded", String(open));
     if (open) {
       ui.uploadMenu.querySelector("button")?.focus();
     }
   }
 
-  function onFileDrop(event) {
-    const canDrop = state.visible && state.remote && !state.edit;
-    if (event.type === "enter" || event.type === "over") {
-      if (canDrop && event.type === "enter") {
-        ui.dropTarget.textContent = location();
-        ui.drop.classList.remove("hidden");
+  function shortcutFor(event) {
+    const typing = event.target.closest?.("input, textarea, select, [contenteditable]");
+    const control = event.ctrlKey || event.metaKey;
+    const key = event.key.toLowerCase();
+    if (key === "f5") {
+      return () => active.refresh();
+    }
+    if (control && event.code === "Backslash") {
+      return () => setSplit(!state.split);
+    }
+    if (control && key === "tab" && state.split) {
+      return () => otherPane(active).focusList();
+    }
+    if (control && key === "d" && !event.shiftKey && !event.altKey) {
+      return () => active.toggleBookmark();
+    }
+    if (control && key === "f") {
+      return () => active.ui.search.select();
+    }
+    if (typing || control) {
+      return null;
+    }
+    if (key === "backspace") {
+      return () => active.goUp();
+    }
+    if (event.altKey && (key === "arrowleft" || key === "arrowright")) {
+      return () => active.goHistory(key === "arrowleft" ? -1 : 1);
+    }
+    return null;
+  }
+
+  function bindDivider() {
+    let dragging = false;
+    ui.divider.addEventListener("pointerdown", (event) => {
+      dragging = true;
+      ui.divider.setPointerCapture(event.pointerId);
+      event.preventDefault();
+    });
+    ui.divider.addEventListener("pointermove", (event) => {
+      if (dragging) {
+        const box = ui.panes.getBoundingClientRect();
+        setRatio((event.clientX - box.left) / box.width);
       }
-    } else if (event.type === "leave") {
-      ui.drop.classList.add("hidden");
-    } else if (event.type === "drop") {
-      ui.drop.classList.add("hidden");
-      if (canDrop) {
-        upload(event.paths || []);
+    });
+    for (const type of ["pointerup", "pointercancel"]) {
+      ui.divider.addEventListener(type, () => {
+        dragging = false;
+        save();
+      });
+    }
+    ui.divider.addEventListener("dblclick", () => {
+      setRatio(0.5);
+      save();
+    });
+    ui.divider.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault();
+        setRatio(state.ratio + (event.key === "ArrowLeft" ? -0.02 : 0.02));
+        save();
       }
+    });
+  }
+
+  async function fillRemotes() {
+    const fill = () => panes.forEach((pane) => pane.fillRemotes(state.remotes, state.encrypted));
+    fill();
+    try {
+      const entries = await bridge().listRemoteEntries();
+      state.encrypted = new Set(entries.filter((entry) => entry.type === "crypt").map((entry) => entry.name));
+      fill();
+    } catch {}
+  }
+
+  function showNoRemotes() {
+    for (const pane of panes) {
+      pane.clear();
+      pane.showState({
+        icon: "i-cloud",
+        title: "No remotes yet",
+        text: "Add a remote first, then browse it here.",
+        action: { label: "Manage remotes", run: () => $("manage-remotes")?.click() },
+      });
+    }
+    renderFooter();
+  }
+
+  function setRemotes(list) {
+    state.remotes = Array.isArray(list) ? [...list] : [];
+    cache.keepRemotes(state.remotes);
+    void fillRemotes();
+    if (!state.started) {
+      return;
+    }
+    if (!state.remotes.length) {
+      showNoRemotes();
+      return;
+    }
+    for (const pane of visiblePanes()) {
+      if (!state.remotes.includes(pane.remote)) {
+        void pane.open(state.remotes[0], "");
+      }
+    }
+  }
+
+  async function start() {
+    if (!state.remotes.length) {
+      try {
+        state.remotes = await bridge().listRemotes();
+      } catch (error) {
+        panes[0].showState({
+          icon: "i-cloud",
+          title: "Couldn't list your remotes",
+          text: error.message || "",
+          action: { label: "Try again", run: () => start() },
+          error: true,
+        });
+        return;
+      }
+      void fillRemotes();
+    }
+    const saved = readSaved();
+    state.started = true;
+    if (!state.remotes.length) {
+      showNoRemotes();
+      return;
+    }
+    const [first, second] = saved.panes;
+    const known = state.remotes.includes(first.remote);
+    Object.assign(panes[1], second);
+    void panes[0].open(known ? first.remote : state.remotes[0], known ? first.path : "");
+    if (saved.split) {
+      setSplit(true);
+      activate(panes[saved.active]);
     }
   }
 
   function show() {
     state.visible = true;
     if (!state.started) {
-      start();
-    } else if (state.remote) {
-      open(state.remote, state.path, { keepSelection: true });
+      void start();
+      return;
+    }
+    for (const pane of visiblePanes()) {
+      if (pane.remote && !pane.search) {
+        void pane.open(pane.remote, pane.path, { keepSelection: true });
+      }
     }
   }
 
   function hide() {
     state.visible = false;
-    ui.drop.classList.add("hidden");
+    markFileDrop(null);
     setUploadMenu(false);
-    closeContext();
+    closeMenus();
   }
 
-  ui.table.addEventListener("contextmenu", onContextMenu);
-  ui.context.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-action]");
-    if (button) {
-      runAction(button.dataset.action);
+  function openRemote(name, path = "") {
+    if (!state.remotes.includes(name)) {
+      state.remotes.push(name);
+      void fillRemotes();
     }
+    state.started = true;
+    void active.open(name, path);
+  }
+
+  const host = {
+    activate,
+    changed: (pane) => {
+      if (pane === active || state.split) {
+        renderFooter();
+      }
+    },
+    closeMenus,
+    isSplit: () => state.split,
+    moved: save,
+    openFile: (pane, entry) => (window.FilePreview.supports(entry) ? previewEntry(pane, entry) : openWithApp(pane, entry)),
+    openMenu,
+    remotes: () => state.remotes,
+    remove: (pane) => actions.askDelete(pane.selection()),
+    rename: askRename,
+    sortBy: (by) => {
+      state.sort = { by, descending: state.sort.by === by && !state.sort.descending };
+      panes.forEach((pane) => pane.setSort(state.sort));
+      save();
+    },
+    startDrag,
+    toggleSplit: () => setSplit(!state.split),
+  };
+
+  actions.init({
+    focus: () => active.focusList(),
+    refreshFolder: (remote, path, select = "") => {
+      if (!state.visible) {
+        return;
+      }
+      for (const pane of visiblePanes()) {
+        if (pane.shows(remote, path)) {
+          void pane.open(remote, path, { keepSelection: true, select: pane === active ? select : "" });
+        }
+      }
+    },
+    removeMatches: (remote, paths) => panes.forEach((pane) => pane.removeMatches(remote, paths)),
+    shownEntries: (remote, path) =>
+      visiblePanes().find((pane) => pane.shows(remote, path) && pane.isReady() && !pane.updating)?.entries || null,
+    transfersChanged: renderFooter,
   });
+
+  panes.push(new window.BrowsePane(host), new window.BrowsePane(host));
+  ui.panes.prepend(panes[0].root);
+  ui.panes.append(panes[1].root);
+  panes[1].root.classList.add("hidden");
+  const { sort, ratio } = readSaved();
+  state.sort = sort;
+  panes.forEach((pane) => pane.setSort(sort));
+  setRatio(ratio);
+  activate(panes[0]);
+  bindDivider();
+
+  for (const menu of [ui.context, ui.actions]) {
+    menu.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-action]");
+      if (button) {
+        runAction(button.dataset.action);
+      }
+    });
+  }
   ui.context.addEventListener("keydown", (event) => {
-    const items = [...ui.context.querySelectorAll("button:not(.hidden):not(:disabled)")];
-    const index = items.indexOf(document.activeElement);
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      items[(index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus();
-    } else if (event.key === "Escape" || event.key === "Tab") {
+    if (stepFocus(event, [...ui.context.querySelectorAll("button:not(.hidden):not(:disabled)")])) {
+      return;
+    }
+    if (event.key === "Escape" || event.key === "Tab") {
       event.preventDefault();
       event.stopPropagation();
       closeContext();
-      ui.list.focus({ preventScroll: true });
+      active.focusList();
     }
   });
+  ui.context.addEventListener("contextmenu", (event) => event.preventDefault());
   document.addEventListener("pointerdown", (event) => {
     if (!ui.context.contains(event.target)) {
       closeContext();
     }
   });
-  ui.scroll.addEventListener("scroll", closeContext);
   window.addEventListener("resize", closeContext);
   window.addEventListener("blur", closeContext);
-  ui.dialogForm.addEventListener("submit", submitDialog);
-  ui.dialogCancel.addEventListener("click", closeDialog);
-  $("browse-dialog-backdrop").addEventListener("click", closeDialog);
-  ui.dialog.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") {
-      event.stopPropagation();
-      closeDialog();
-    }
-  });
-  ui.remote.addEventListener("change", () => open(ui.remote.value, ""));
-  ui.up.addEventListener("click", goUp);
-  ui.refresh.addEventListener("click", () => open(state.remote, state.path, { keepSelection: true }));
-  ui.crumbs.addEventListener("click", (event) => {
-    const crumb = event.target.closest(".browse-crumb");
-    if (crumb && !crumb.classList.contains("is-current")) {
-      open(state.remote, crumb.dataset.path);
-    }
-  });
-  ui.list.addEventListener("click", onRowClick);
-  ui.scroll.addEventListener("click", (event) => {
-    if (event.target === ui.scroll) {
-      state.selected.clear();
-      syncSelection();
-    }
-  });
-  ui.list.addEventListener("dblclick", (event) => {
-    const row = event.target.closest(".browse-row");
-    if (row) {
-      openEntry(Number(row.dataset.index));
-    }
-  });
-  ui.list.addEventListener("keydown", onListKeydown);
-  document.addEventListener("keydown", onDocumentKeydown);
-  ui.download.addEventListener("click", download);
-  ui.upload.addEventListener("click", (event) => {
-    event.stopPropagation();
-    setUploadMenu(ui.uploadMenu.classList.contains("hidden"));
-  });
-  ui.uploadMenu.addEventListener("click", (event) => {
-    const item = event.target.closest("[data-upload]");
-    if (item) {
-      pickAndUpload(item.dataset.upload);
-    }
-  });
+
+  ui.uploadButton.addEventListener("click", () => setUploadMenu(ui.uploadMenu.classList.contains("hidden")));
   ui.uploadMenu.addEventListener("keydown", (event) => {
-    const items = [...ui.uploadMenu.querySelectorAll("button")];
-    const index = items.indexOf(document.activeElement);
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      items[(index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus();
-    } else if (event.key === "Escape") {
+    if (!stepFocus(event, [...ui.uploadMenu.querySelectorAll("button")]) && event.key === "Escape") {
       event.stopPropagation();
       setUploadMenu(false);
-      ui.upload.focus();
+      ui.uploadButton.focus();
     }
   });
   document.addEventListener("click", (event) => {
@@ -1098,14 +844,23 @@
       setUploadMenu(false);
     }
   });
-  window.addEventListener("pagehide", cache.flush);
-  window.addEventListener("beforeunload", cache.flush);
+
+  const isFree = () => state.visible && !state.dragging && !document.querySelector("dialog[open], .popup-root:not(.hidden)");
+  document.addEventListener("keydown", (event) => {
+    const run = isFree() ? shortcutFor(event) : null;
+    if (run) {
+      event.preventDefault();
+      run();
+    }
+  });
+  document.addEventListener("mouseup", (event) => {
+    if ((event.button === 3 || event.button === 4) && isFree()) {
+      event.preventDefault();
+      active.goHistory(event.button === 3 ? -1 : 1);
+    }
+  });
 
   bridge()?.onFileDrop(onFileDrop);
 
-  const stack = $("transfer-stack");
-  panels.upload = new window.TransferPanel(stack, "upload", { formatBytes, onBatchFinished: onUploaded });
-  panels.download = new window.TransferPanel(stack, "download", { formatBytes });
-
-  window.Browse = { show, hide, setRemotes };
+  window.Browse = { show, hide, setRemotes, openRemote };
 })();
