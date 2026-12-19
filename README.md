@@ -13,6 +13,7 @@ Run copy, sync, move and bisync jobs and manage your remotes without touching th
 ![Built with Rust](https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white)
 ![Tauri](https://img.shields.io/badge/Tauri_2-24C8DB?logo=tauri&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-0078D6?logo=windows&logoColor=white)
+![Linux](https://img.shields.io/badge/Linux-0078D6?logo=linux&logoColor=white)
 
 <br />
 
