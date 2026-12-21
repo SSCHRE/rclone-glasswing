@@ -332,7 +332,7 @@
     fillSize(cell, entry) {
       cell.removeAttribute("title");
       if (!entry.isDir) {
-        cell.textContent = formatBytes(entry.size ?? NaN);
+        cell.textContent = formatBytes(entry.size ?? Number.NaN);
         return;
       }
       const path = this.pathOf(entry);
