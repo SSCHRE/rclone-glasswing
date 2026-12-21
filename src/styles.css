@@ -1517,7 +1517,7 @@ select option {
 @property --hero-tint {
   syntax: "<color>";
   inherits: true;
-  initial-value: color-mix(in srgb, var(--accent) 0%, transparent);
+  initial-value: transparent;
 }
 
 .output-panel {

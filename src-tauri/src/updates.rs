@@ -570,73 +570,75 @@ pub async fn check_app_update(app: AppHandle) -> Result<UpdateInfo, String> {
 
 #[tauri::command]
 pub async fn download_app_update(app: AppHandle) -> Result<String, String> {
-    blocking(move || {
-        let state = app.state::<UpdateState>();
-        let _guard = BusyGuard::claim(&state.busy)?;
-        let release = fetch_latest()?;
-        let version = release.version().to_string();
-        if !is_newer(&version, &app.package_info().version.to_string()) {
-            return Err("You're already on the latest version.".to_string());
-        }
-        let previous = state.downloaded.lock().unwrap().take();
-        if let Some(done) = previous.filter(|done| done.version == version && done.path.is_file()) {
-            *state.downloaded.lock().unwrap() = Some(done);
-            return Ok(version);
-        }
-        let kind = install_kind();
-        if let Some(problem) = install_problem(kind, &release) {
-            return Err(problem.to_string());
-        }
-        let (asset, sha256) = release.verified_asset(kind).ok_or(NO_UPDATE_FILE)?;
-        let path = if kind == InstallKind::Portable {
-            std::env::current_exe()
-                .map_err(|error| error.to_string())?
-                .with_file_name(PORTABLE_UPDATE_NAME)
-        } else {
-            let dir = update_dir(&app)?;
-            let _ = fs::remove_dir_all(&dir);
-            fs::create_dir_all(&dir).map_err(write_error)?;
-            dir.join(Path::new(&asset.name).file_name().ok_or(NO_UPDATE_FILE)?)
-        };
-        let result = download_to(asset, &sha256, &path, |progress| {
-            let _ = app.emit("app-update-progress", progress);
-        });
-        if let Err(message) = result {
-            let _ = fs::remove_file(&path);
-            return Err(message);
-        }
-        *state.downloaded.lock().unwrap() = Some(Downloaded {
-            version: version.clone(),
-            kind,
-            path,
-            sha256,
-        });
-        Ok(version)
-    })
-    .await
+    blocking(move || download_update(&app)).await
+}
+
+fn download_update(app: &AppHandle) -> Result<String, String> {
+    let state = app.state::<UpdateState>();
+    let _guard = BusyGuard::claim(&state.busy)?;
+    let release = fetch_latest()?;
+    let version = release.version().to_string();
+    if !is_newer(&version, &app.package_info().version.to_string()) {
+        return Err("You're already on the latest version.".to_string());
+    }
+    let previous = state.downloaded.lock().unwrap().take();
+    if let Some(done) = previous.filter(|done| done.version == version && done.path.is_file()) {
+        *state.downloaded.lock().unwrap() = Some(done);
+        return Ok(version);
+    }
+    let kind = install_kind();
+    if let Some(problem) = install_problem(kind, &release) {
+        return Err(problem.to_string());
+    }
+    let (asset, sha256) = release.verified_asset(kind).ok_or(NO_UPDATE_FILE)?;
+    let path = if kind == InstallKind::Portable {
+        std::env::current_exe()
+            .map_err(|error| error.to_string())?
+            .with_file_name(PORTABLE_UPDATE_NAME)
+    } else {
+        let dir = update_dir(app)?;
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).map_err(write_error)?;
+        dir.join(Path::new(&asset.name).file_name().ok_or(NO_UPDATE_FILE)?)
+    };
+    let result = download_to(asset, &sha256, &path, |progress| {
+        let _ = app.emit("app-update-progress", progress);
+    });
+    if let Err(message) = result {
+        let _ = fs::remove_file(&path);
+        return Err(message);
+    }
+    *state.downloaded.lock().unwrap() = Some(Downloaded {
+        version: version.clone(),
+        kind,
+        path,
+        sha256,
+    });
+    Ok(version)
 }
 
 #[tauri::command]
 pub async fn install_app_update(app: AppHandle) -> Result<(), String> {
-    blocking(move || {
-        let state = app.state::<UpdateState>();
-        let _guard = BusyGuard::claim(&state.busy)?;
-        ensure_idle(&app, "Glasswing")?;
-        let done = state.downloaded.lock().unwrap().clone();
-        let done = done.ok_or(MISSING_DOWNLOAD)?;
-        if file_digest(&done.path).ok().as_ref() != Some(&done.sha256) {
-            *state.downloaded.lock().unwrap() = None;
-            let _ = fs::remove_file(&done.path);
-            return Err(MISSING_DOWNLOAD.to_string());
-        }
-        if let Some(window) = app.get_webview_window("main") {
-            window_state::persist(&window);
-        }
-        run_install(&done)?;
-        app.exit(0);
-        Ok(())
-    })
-    .await
+    blocking(move || install_update(&app)).await
+}
+
+fn install_update(app: &AppHandle) -> Result<(), String> {
+    let state = app.state::<UpdateState>();
+    let _guard = BusyGuard::claim(&state.busy)?;
+    ensure_idle(app, "Glasswing")?;
+    let done = state.downloaded.lock().unwrap().clone();
+    let done = done.ok_or(MISSING_DOWNLOAD)?;
+    if file_digest(&done.path).ok().as_ref() != Some(&done.sha256) {
+        *state.downloaded.lock().unwrap() = None;
+        let _ = fs::remove_file(&done.path);
+        return Err(MISSING_DOWNLOAD.to_string());
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        window_state::persist(&window);
+    }
+    run_install(&done)?;
+    app.exit(0);
+    Ok(())
 }
 
 #[tauri::command]

@@ -486,7 +486,7 @@
         return;
       }
       const { step } = this;
-      this.open(target.remote, target.path, { record: false });
+      void this.open(target.remote, target.path, { record: false });
       this.step = step + direction;
     }
 
