@@ -12,6 +12,8 @@ Run copy, sync, move and bisync jobs and manage your remotes without touching th
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](#license)
 ![Built with Rust](https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white)
 ![Tauri](https://img.shields.io/badge/Tauri_2-24C8DB?logo=tauri&logoColor=white)
+[![CI](https://github.com/SSCHRE/rclone-gui-glasswing/actions/workflows/ci.yml/badge.svg)](https://github.com/SSCHRE/rclone-gui-glasswing/actions/workflows/ci.yml)
+[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=SSCHRE_rclone-glasswing&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=SSCHRE_rclone-glasswing)
 ![Windows](https://img.shields.io/badge/Windows-0078D6?logo=windows&logoColor=white)
 ![Linux](https://img.shields.io/badge/Linux-0078D6?logo=linux&logoColor=white)
 
