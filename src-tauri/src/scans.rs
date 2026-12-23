@@ -387,6 +387,51 @@ pub struct RemoteUsage {
     free: Option<u64>,
 }
 
+fn is_local_path(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    path.starts_with('/')
+        || path.starts_with("\\\\")
+        || (bytes.len() >= 3
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b':'
+            && (bytes[2] == b'\\' || bytes[2] == b'/'))
+}
+
+fn existing_folder(path: &str) -> Option<String> {
+    let mut current = Some(std::path::Path::new(path));
+    while let Some(candidate) = current {
+        if candidate.is_dir() {
+            return Some(candidate.to_string_lossy().into_owned());
+        }
+        current = candidate.parent();
+    }
+    None
+}
+
+#[tauri::command]
+pub async fn path_usage(
+    state: State<'_, ScanState>,
+    id: String,
+    path: String,
+) -> Result<Option<RemoteUsage>, String> {
+    let path = path.trim().to_string();
+    let target = if is_local_path(&path) {
+        match existing_folder(&path) {
+            Some(folder) => folder,
+            None => return Ok(None),
+        }
+    } else {
+        match path.split_once(':') {
+            Some((remote, _)) if !remote.is_empty() => match target(remote, "").await {
+                Ok(target) => target,
+                Err(_) => return Ok(None),
+            },
+            _ => return Ok(None),
+        }
+    };
+    about(state.begin(&id)?, target).await.map(Some)
+}
+
 #[tauri::command]
 pub async fn remote_usage(
     state: State<'_, ScanState>,
@@ -395,6 +440,10 @@ pub async fn remote_usage(
 ) -> Result<RemoteUsage, String> {
     let ticket = state.begin(&id)?;
     let target = target(&remote, "").await?;
+    about(ticket, target).await
+}
+
+async fn about(ticket: Ticket, target: String) -> Result<RemoteUsage, String> {
     blocking(move || {
         let mut output = String::new();
         let args = [
@@ -759,6 +808,9 @@ pub async fn compare_folders(
         args.push("--one-way");
     }
     let mut args: Vec<String> = args.into_iter().map(str::to_string).collect();
+    if method == "download" {
+        args.extend(crate::settings::bwlimit_args(&app));
+    }
     args.extend([left, right]);
     blocking(move || {
         let mut counts = CompareCounts::default();

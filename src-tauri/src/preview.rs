@@ -6,11 +6,11 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 use tauri::ipc::Response;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::browse::{clean_path, friendly_error};
 use crate::remotes::{clean_error, configured_remote};
-use crate::{rclone_command, spawn_error};
+use crate::{rclone_command, settings, spawn_error};
 
 const MB: u64 = 1024 * 1024;
 const MAX_INDEX: u64 = 64 * MB;
@@ -129,6 +129,7 @@ struct Source {
     state: PreviewState,
     id: u64,
     target: String,
+    flags: Vec<String>,
 }
 
 impl Source {
@@ -137,6 +138,7 @@ impl Source {
             .arg("cat")
             .args(["--offset", &offset.to_string()])
             .args(["--count", &count.to_string()])
+            .args(&self.flags)
             .arg("--")
             .arg(&self.target)
             .stdout(Stdio::piped())
@@ -488,6 +490,7 @@ fn start_stream(source: &Source, path: &str) -> Result<String, String> {
     let mut child = rclone_command()
         .args(["serve", "http"])
         .args(STREAM_FLAGS)
+        .args(&source.flags)
         .arg("--")
         .arg(&source.target)
         .env("RCLONE_BASEURL", format!("/{secret}"))
@@ -532,6 +535,7 @@ fn start_stream(source: &Source, path: &str) -> Result<String, String> {
 }
 
 async fn open_source(
+    app: &AppHandle,
     state: &PreviewState,
     id: u64,
     remote: &str,
@@ -543,6 +547,7 @@ async fn open_source(
         state: state.clone(),
         id,
         target: format!("{remote}:{path}"),
+        flags: settings::bwlimit_args(app),
     })
 }
 
@@ -556,6 +561,7 @@ async fn blocking<T: Send + 'static>(
 
 #[tauri::command]
 pub async fn preview_file(
+    app: AppHandle,
     state: State<'_, PreviewState>,
     id: u64,
     remote: String,
@@ -569,7 +575,7 @@ pub async fn preview_file(
         "This file is too big to preview, the limit is {} MB.",
         limit / MB
     );
-    let source = open_source(&state, id, &remote, &path).await?;
+    let source = open_source(&app, &state, id, &remote, &path).await?;
     if size.is_some_and(|size| size > limit) {
         return Err(too_big);
     }
@@ -582,6 +588,7 @@ pub async fn preview_file(
 
 #[tauri::command]
 pub async fn preview_archive(
+    app: AppHandle,
     state: State<'_, PreviewState>,
     id: u64,
     remote: String,
@@ -589,7 +596,7 @@ pub async fn preview_archive(
     size: Option<u64>,
 ) -> Result<ArchiveListing, String> {
     let path = clean_path(&path);
-    let source = open_source(&state, id, &remote, &path).await?;
+    let source = open_source(&app, &state, id, &remote, &path).await?;
     blocking(move || {
         let size = match size {
             Some(size) => size,
@@ -607,6 +614,7 @@ pub async fn preview_archive(
 
 #[tauri::command]
 pub async fn preview_stream(
+    app: AppHandle,
     state: State<'_, PreviewState>,
     id: u64,
     remote: String,
@@ -616,7 +624,7 @@ pub async fn preview_stream(
     if !["mp3", "mp4"].contains(&extension(&path).as_str()) {
         return Err("This kind of file can't be previewed.".to_string());
     }
-    let source = open_source(&state, id, &remote, &path).await?;
+    let source = open_source(&app, &state, id, &remote, &path).await?;
     blocking(move || start_stream(&source, &path)).await
 }
 
