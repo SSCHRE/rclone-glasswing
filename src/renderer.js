@@ -14,7 +14,7 @@ const operationHints = {
   },
   move: { text: "Move transfers files and deletes them from the source when done." },
   bisync: {
-    text: "Bisync keeps both sides in step, in both directions. The first run needs --resync (add it under Extra rclone flags).",
+    text: "Bisync keeps both sides in step, in both directions. The first run needs a resync.",
     warning: true,
   },
 };
@@ -34,6 +34,8 @@ const elements = {
   extraFlags: document.getElementById("extra-flags"),
   dryRun: document.getElementById("dry-run"),
   deleteExcluded: document.getElementById("delete-excluded"),
+  resync: document.getElementById("resync"),
+  resyncRow: document.getElementById("resync-row"),
   runJob: document.getElementById("run-job"),
   stopJob: document.getElementById("stop-job"),
   refreshRemotes: document.getElementById("refresh-remotes"),
@@ -145,6 +147,10 @@ function setOperation(next) {
   void elements.operationHint.offsetWidth;
   elements.operationHint.style.animation = "";
   updateDeleteExcluded();
+  elements.resyncRow.classList.toggle("hidden", next !== "bisync");
+  if (next !== "bisync") {
+    elements.resync.checked = false;
+  }
   renderSavedJobs();
 }
 
@@ -167,6 +173,7 @@ function setRunning(isRunning) {
     elements.swapPaths,
     elements.extraFlags,
     elements.dryRun,
+    elements.resync,
   ]) {
     control.disabled = isRunning;
   }
@@ -525,12 +532,14 @@ for (const button of elements.browseButtons) {
     const folder = await window.rcloneGui.pickFolder();
     if (folder) {
       document.getElementById(button.dataset.target).value = folder;
+      window.JobMeters.update();
     }
   });
 }
 
 elements.swapPaths.addEventListener("click", () => {
   [elements.source.value, elements.destination.value] = [elements.destination.value, elements.source.value];
+  window.JobMeters.update();
 });
 
 function insertRemote(target) {
@@ -540,6 +549,7 @@ function insertRemote(target) {
     return;
   }
   target.value = formatRemotePath(remote, elements.remotePath.value);
+  window.JobMeters.update();
 }
 
 document.getElementById("insert-remote-source").addEventListener("click", () => insertRemote(elements.source));
@@ -783,6 +793,7 @@ function applyJobToForm(job) {
   if (job.extraArgs) {
     elements.extraFlags.closest("details").open = true;
   }
+  window.JobMeters.update();
 }
 
 function disarmDelete() {
@@ -926,6 +937,74 @@ window.RunHistory?.setOptions({
 
 window.rcloneGui?.onSavedJobsChanged(() => loadSavedJobs());
 
+const RUN_WARNINGS = {
+  sync: "Files in the destination that aren't in the source will be deleted.",
+  move: "Files are deleted from the source after they're copied.",
+  bisync: "Changes and deletions on either side are copied to the other side.",
+};
+
+const confirmUi = {
+  root: document.getElementById("run-confirm"),
+  card: document.querySelector("#run-confirm .popup-card"),
+  title: document.getElementById("run-confirm-title"),
+  message: document.getElementById("run-confirm-message"),
+  command: document.getElementById("run-confirm-command"),
+  copy: document.getElementById("run-confirm-copy"),
+  remember: document.getElementById("run-confirm-remember"),
+  cancel: document.getElementById("run-confirm-cancel"),
+  start: document.getElementById("run-confirm-start"),
+  backdrop: document.getElementById("run-confirm-backdrop"),
+};
+let confirmDone = null;
+
+function finishConfirm(confirmed) {
+  if (!confirmDone) {
+    return;
+  }
+  const done = confirmDone;
+  confirmDone = null;
+  confirmUi.root.classList.add("hidden");
+  confirmUi.root.setAttribute("aria-hidden", "true");
+  done({ confirmed, remember: confirmed && confirmUi.remember.checked });
+}
+
+function confirmRun(job, command) {
+  const label = OPERATION_LABELS[job.operation] || job.operation;
+  confirmUi.title.textContent = `Run this ${label.toLowerCase()}?`;
+  confirmUi.message.textContent = RUN_WARNINGS[job.operation] || "This is the exact command Glasswing will run.";
+  confirmUi.card.classList.add("is-warning");
+  confirmUi.command.textContent = command;
+  confirmUi.copy.textContent = "Copy";
+  confirmUi.remember.checked = false;
+  confirmUi.start.textContent = `Run ${label.toLowerCase()}`;
+  confirmUi.root.classList.remove("hidden");
+  confirmUi.root.setAttribute("aria-hidden", "false");
+  confirmUi.cancel.focus();
+  return new Promise((resolve) => {
+    confirmDone = resolve;
+  });
+}
+
+confirmUi.start.addEventListener("click", () => finishConfirm(true));
+confirmUi.cancel.addEventListener("click", () => finishConfirm(false));
+confirmUi.backdrop.addEventListener("click", () => finishConfirm(false));
+confirmUi.root.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    event.stopPropagation();
+    finishConfirm(false);
+  }
+});
+confirmUi.copy.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(confirmUi.command.textContent);
+    confirmUi.copy.textContent = "Copied";
+  } catch {
+    confirmUi.copy.textContent = "Couldn't copy";
+  }
+});
+
+let startingJob = false;
+
 elements.runJob.addEventListener("click", async () => {
   const source = elements.source.value.trim();
   const destination = elements.destination.value.trim();
@@ -934,18 +1013,43 @@ elements.runJob.addEventListener("click", async () => {
     setStatus("Source and destination are required.", "error", { hideAfter: 5000 });
     return;
   }
+  if (startingJob) {
+    return;
+  }
+
+  const job = {
+    operation,
+    source,
+    destination,
+    dryRun: elements.dryRun.checked,
+    deleteExcluded: elements.deleteExcluded.checked,
+    resync: operation === "bisync" && elements.resync.checked,
+    extraFlags: parseFlags(elements.extraFlags.value),
+    extraArgs: elements.extraFlags.value.trim(),
+  };
+
+  startingJob = true;
+  try {
+    const preview = await window.rcloneGui.previewJobCommand(job);
+    if (preview.needsCheck && !preview.approved) {
+      const choice = await confirmRun(job, preview.command);
+      if (!choice.confirmed) {
+        return;
+      }
+      if (choice.remember) {
+        await window.rcloneGui.approveJobCommand(job).catch(() => {});
+      }
+    }
+  } catch (error) {
+    setStatus(error.message, "error");
+    return;
+  } finally {
+    startingJob = false;
+  }
 
   setRunning(true);
   try {
-    const result = await window.rcloneGui.startJob({
-      operation,
-      source,
-      destination,
-      dryRun: elements.dryRun.checked,
-      deleteExcluded: elements.deleteExcluded.checked,
-      extraFlags: parseFlags(elements.extraFlags.value),
-      extraArgs: elements.extraFlags.value.trim(),
-    });
+    const result = await window.rcloneGui.startJob(job);
 
     activeJobId = result.id;
     outputPanel.startJob({ operation, source, destination });
@@ -967,7 +1071,7 @@ window.rcloneGui?.onJobOutput(({ id, text, skipped }) => {
   }
 });
 
-window.rcloneGui?.onJobFinished(({ id, success, message, cancelled }) => {
+window.rcloneGui?.onJobFinished(({ id, success, message, cancelled, needsResync }) => {
   if (id !== activeJobId) {
     return;
   }
@@ -977,6 +1081,19 @@ window.rcloneGui?.onJobFinished(({ id, success, message, cancelled }) => {
   outputPanel.finishJob({ success, message, cancelled });
   const tone = cancelled ? "running" : success ? "success" : "error";
   setStatus(message, tone, { hideAfter: 5000 });
+  if (needsResync && operation === "bisync") {
+    elements.resync.checked = true;
+  } else if (success) {
+    elements.resync.checked = false;
+  }
+  window.Toast.show({
+    key: "job-finished",
+    title: cancelled ? "Job cancelled" : success ? "Job completed" : "Job failed",
+    text: message,
+    tone: cancelled ? "info" : success ? "success" : "error",
+    duration: success || cancelled ? 6000 : 15000,
+  });
+  window.JobMeters.refresh();
 });
 
 async function init() {
@@ -1002,6 +1119,7 @@ async function init() {
   }
 
   await Promise.all([loadRemotes(), loadSavedJobs()]);
+  window.JobMeters.update();
 }
 
 init();

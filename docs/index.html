@@ -23,7 +23,7 @@
     "description": "A free, open-source desktop GUI for rclone. Copy, sync, move and bisync cloud storage like Google Drive, OneDrive, Dropbox and S3, with saved jobs and run history.",
     "applicationCategory": "UtilitiesApplication",
     "operatingSystem": "Windows, Linux",
-    "softwareVersion": "0.3.0",
+    "softwareVersion": "0.4.0",
     "license": "https://opensource.org/licenses/MIT",
     "isAccessibleForFree": true,
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
@@ -1071,6 +1071,9 @@ INFO  : VID_4170.mp4: Copied (new)</span></pre>
           <li><span class="log-what">Linux</span><a href="#faq">done</a><span>.deb, .rpm and AppImage builds next to the Windows ones</span></li>
           <li><span class="log-what">Updates</span><a href="#what">done</a><span>Checks for new versions of Glasswing and rclone, and installs them from inside the app</span></li>
           <li><span class="log-what">Previews</span><a href="#what">done</a><span>Look at images, text, PDFs, audio, video and what's inside a .zip or .7z without downloading them first</span></li>
+          <li><span class="log-what">Speed limit</span><a href="#what">done</a><span>Cap how fast everything goes, all day or only between certain hours</span></li>
+          <li><span class="log-what">Safer runs</span><a href="#what">done</a><span>See the exact command before a sync, move or bisync, free space under From and To, and a notification when a job finishes in the background</span></li>
+          <li><span class="log-what">Webhooks</span><a href="#what">done</a><span>Ping Discord, Slack or any address when a job finishes or fails</span></li>
           <li><span class="log-what">Next up</span><a href="#not-yet">soon</a><span>Scheduled jobs, Storage and the rest of the list below</span></li>
         </ul>
       </div>
@@ -1090,12 +1093,12 @@ INFO  : VID_4170.mp4: Copied (new)</span></pre>
     <section id="not-yet">
       <div class="narrow">
         <h2>What it doesn't do (yet)</h2>
-        <p class="muted">Being honest here so you don't download it for the wrong reasons. These were in the old version and are coming back, but aren't in 0.3:</p>
+        <p class="muted">Being honest here so you don't download it for the wrong reasons. These were in the old version and are coming back, but aren't in 0.4:</p>
         <ul class="not-yet">
           <li>Scheduled jobs and running from the tray</li>
           <li>The Storage dashboard</li>
           <li>Private vaults, mounting a remote as a drive and serving remotes</li>
-          <li>Bandwidth limits from the sidebar (the <code>--bwlimit</code> flag works fine in the meantime), and the Bootstrap, Pico and Classic themes</li>
+          <li>The Bootstrap, Pico and Classic themes</li>
           <li>macOS builds</li>
           <li>It doesn't install rclone for you, you need that first.</li>
         </ul>
@@ -1123,7 +1126,7 @@ INFO  : VID_4170.mp4: Copied (new)</span></pre>
         </details>
         <details>
           <summary>What happened to vaults, Storage and the rest?</summary>
-          <p>Glasswing 0.3 is a ground-up rewrite in Rust and Tauri, so it's smaller and faster than the old Electron version. Features are being added back one by one, see <a href="#not-yet">what it doesn't do yet</a>. Your saved jobs and run history from the old version carry over automatically.</p>
+          <p>Glasswing 0.4 is a ground-up rewrite in Rust and Tauri, so it's smaller and faster than the old Electron version. Features are being added back one by one, see <a href="#not-yet">what it doesn't do yet</a>. Your saved jobs and run history from the old version carry over automatically.</p>
         </details>
         <details>
           <summary>Which operating systems are supported?</summary>

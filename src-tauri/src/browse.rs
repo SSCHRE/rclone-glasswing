@@ -13,7 +13,7 @@ use tauri::{AppHandle, Emitter, State};
 use crate::open_copy::{copy_of, write_stamp};
 use crate::remotes::{clean_error, configured_remote};
 use crate::scans::{blocking, ScanState};
-use crate::{rclone_command, spawn_error};
+use crate::{rclone_command, settings, spawn_error};
 
 const TRANSFER_FLAGS: [&str; 7] = [
     "--use-json-log",
@@ -913,6 +913,7 @@ fn run_transfer(
             .arg(&step.source)
             .arg(&step.destination)
             .args(TRANSFER_FLAGS)
+            .args(settings::bwlimit_args(&app))
             .args(&step.flags)
             .stdout(Stdio::null())
             .stderr(Stdio::piped());

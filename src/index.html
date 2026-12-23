@@ -50,6 +50,7 @@
         <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2.5 20h19z"/><path d="M12 10v4"/><path d="M12 17.2v.1"/></symbol>
         <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.8v.1"/></symbol>
         <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/></symbol>
+        <symbol id="i-webhook" viewBox="0 0 24 24"><path d="M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2"/><path d="m6 17 3.13-5.78c.53-.97.1-2.18-.5-3.1a4 4 0 1 1 6.89-4.06"/><path d="m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8"/></symbol>
         <symbol id="i-split" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></symbol>
         <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
         <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
@@ -104,9 +105,13 @@
         </nav>
 
         <div class="sidebar-footer">
-          <button type="button" class="nav-item" data-soon="Bandwidth limits">
+          <button type="button" class="nav-item" id="speed-limit" aria-haspopup="dialog">
             <svg class="icon"><use href="#i-gauge" /></svg>
-            <span>Full speed</span>
+            <span id="speed-limit-label">Full speed</span>
+          </button>
+          <button type="button" class="nav-item" id="webhooks" aria-haspopup="dialog" title="Webhooks for finished and failed jobs">
+            <svg class="icon"><use href="#i-webhook" /></svg>
+            <span>Webhooks</span>
           </button>
           <button type="button" class="nav-item" id="manage-remotes">
             <svg class="icon"><use href="#i-cloud" /></svg>
@@ -236,6 +241,10 @@
                     <input id="source" type="text" placeholder="remote:folder or C:\path\to\folder" spellcheck="false" />
                     <button type="button" class="btn btn-ghost" data-target="source">Browse</button>
                   </span>
+                  <span class="path-meter hidden" id="source-meter">
+                    <span class="path-meter-track"><span class="path-meter-bar"></span></span>
+                    <span class="path-meter-text"></span>
+                  </span>
                 </label>
 
                 <div class="route-divider">
@@ -249,6 +258,10 @@
                   <span class="input-row">
                     <input id="destination" type="text" placeholder="remote:folder or C:\path\to\folder" spellcheck="false" />
                     <button type="button" class="btn btn-ghost" data-target="destination">Browse</button>
+                  </span>
+                  <span class="path-meter hidden" id="destination-meter">
+                    <span class="path-meter-track"><span class="path-meter-bar"></span></span>
+                    <span class="path-meter-text"></span>
                   </span>
                 </label>
               </div>
@@ -297,6 +310,13 @@
                     <span class="toggle-help">sync only</span>
                   </span>
                   <input id="delete-excluded" type="checkbox" class="switch" />
+                </label>
+                <label class="toggle-row hidden" id="resync-row">
+                  <span>
+                    <span class="toggle-title">Resync</span>
+                    <span class="toggle-help">needed on the first bisync run, or after one was interrupted</span>
+                  </span>
+                  <input id="resync" type="checkbox" class="switch" />
                 </label>
               </div>
             </div>
@@ -991,6 +1011,134 @@
       </button>
     </div>
 
+    <div id="run-confirm" class="popup-root hidden" aria-hidden="true">
+      <div class="popup-backdrop" id="run-confirm-backdrop"></div>
+      <div class="popup-card popup-card-confirm" role="dialog" aria-modal="true" aria-labelledby="run-confirm-title" aria-describedby="run-confirm-message">
+        <p id="run-confirm-title" class="popup-title"></p>
+        <p id="run-confirm-message" class="popup-message"></p>
+        <div class="run-confirm-command">
+          <pre id="run-confirm-command"></pre>
+          <button type="button" id="run-confirm-copy" class="btn btn-ghost">Copy</button>
+        </div>
+        <label class="run-confirm-remember">
+          <input id="run-confirm-remember" type="checkbox" />
+          <span>Don't ask again for this exact job</span>
+        </label>
+        <div class="update-actions">
+          <span class="update-actions-spacer"></span>
+          <button type="button" id="run-confirm-cancel" class="btn btn-ghost">Cancel</button>
+          <button type="button" id="run-confirm-start" class="btn btn-run">Run</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="hook-dialog" class="popup-root hidden" aria-hidden="true">
+      <div class="popup-backdrop" id="hook-backdrop"></div>
+      <form class="popup-card popup-card-speed" id="hook-form" role="dialog" aria-modal="true" aria-labelledby="hook-title" aria-describedby="hook-message" novalidate>
+        <div class="limit-head">
+          <span class="limit-icon" aria-hidden="true"><svg class="icon"><use href="#i-webhook" /></svg></span>
+          <div>
+            <p id="hook-title" class="popup-title">Webhooks</p>
+            <p id="hook-message" class="popup-message">Ping a URL when a job is done.</p>
+          </div>
+        </div>
+        <section class="hook-section" data-hook="success">
+          <label class="run-confirm-remember hook-toggle">
+            <input id="hook-success-enabled" type="checkbox" />
+            <span>When a job finishes</span>
+          </label>
+          <div id="hook-success-fields" class="hook-fields hidden">
+            <div class="hook-row">
+              <input id="hook-success-url" type="url" spellcheck="false" autocomplete="off" placeholder="https://example.com/hook" aria-label="When a job finishes: address" />
+              <button type="button" id="hook-success-edit" class="btn btn-ghost hook-edit" title="Change this address"><svg class="icon"><use href="#i-pencil" /></svg><span>Edit</span></button>
+              <button type="button" id="hook-success-test" class="btn btn-ghost">Send test</button>
+            </div>
+            <p id="hook-success-result" class="hook-result" aria-live="polite"></p>
+          </div>
+        </section>
+        <section class="hook-section" data-hook="failure">
+          <label class="run-confirm-remember hook-toggle">
+            <input id="hook-failure-enabled" type="checkbox" />
+            <span>When a job fails</span>
+          </label>
+          <div id="hook-failure-fields" class="hook-fields hidden">
+            <div class="hook-row">
+              <input id="hook-failure-url" type="url" spellcheck="false" autocomplete="off" placeholder="https://example.com/hook" aria-label="When a job fails: address" />
+              <button type="button" id="hook-failure-edit" class="btn btn-ghost hook-edit" title="Change this address"><svg class="icon"><use href="#i-pencil" /></svg><span>Edit</span></button>
+              <button type="button" id="hook-failure-test" class="btn btn-ghost">Send test</button>
+            </div>
+            <p id="hook-failure-result" class="hook-result" aria-live="polite"></p>
+          </div>
+        </section>
+        <p class="hook-label" id="hook-format-label">Message format</p>
+        <div id="hook-format" class="limit-presets hook-formats" role="radiogroup" aria-labelledby="hook-format-label">
+          <label class="limit-preset"><input type="radio" name="hook-format" value="json" /><span>Plain JSON</span></label>
+          <label class="limit-preset"><input type="radio" name="hook-format" value="discord" /><span>Discord</span></label>
+          <label class="limit-preset"><input type="radio" name="hook-format" value="slack" /><span>Slack</span></label>
+        </div>
+        <p id="hook-error" class="hook-result is-error" aria-live="polite"></p>
+        <div class="update-actions limit-actions">
+          <span class="update-actions-spacer"></span>
+          <button type="button" id="hook-cancel" class="btn btn-ghost">Cancel</button>
+          <button type="submit" id="hook-save" class="btn btn-run">Save</button>
+        </div>
+      </form>
+    </div>
+
+    <div id="limit-dialog" class="popup-root hidden" aria-hidden="true">
+      <div class="popup-backdrop" id="limit-backdrop"></div>
+      <form class="popup-card popup-card-speed" id="limit-form" role="dialog" aria-modal="true" aria-labelledby="limit-title" aria-describedby="limit-message" novalidate>
+        <div class="limit-head">
+          <span class="limit-icon" aria-hidden="true"><svg class="icon"><use href="#i-gauge" /></svg></span>
+          <div>
+            <p id="limit-title" class="popup-title">Speed limit</p>
+            <p id="limit-message" class="popup-message">Caps how fast jobs, uploads and downloads can go.</p>
+          </div>
+        </div>
+        <div id="limit-presets" class="limit-presets" role="radiogroup" aria-label="Maximum speed">
+            <label class="limit-preset"><input type="radio" name="limit-preset" value="" /><span>Unlimited</span></label>
+            <label class="limit-preset"><input type="radio" name="limit-preset" value="1M" /><span>1 MB/s</span></label>
+            <label class="limit-preset"><input type="radio" name="limit-preset" value="5M" /><span>5 MB/s</span></label>
+            <label class="limit-preset"><input type="radio" name="limit-preset" value="10M" /><span>10 MB/s</span></label>
+            <label class="limit-preset"><input type="radio" name="limit-preset" value="50M" /><span>50 MB/s</span></label>
+            <label class="limit-preset"><input type="radio" name="limit-preset" value="custom" /><span>Custom</span></label>
+        </div>
+        <div id="limit-custom" class="limit-custom hidden">
+          <input id="limit-amount" type="number" min="0" step="any" inputmode="decimal" placeholder="Speed" aria-label="Maximum speed" />
+          <select id="limit-unit" aria-label="Speed unit">
+            <option value="K">KB/s</option>
+            <option value="M" selected>MB/s</option>
+          </select>
+        </div>
+        <label class="toggle-row limit-scheduled">
+          <span>
+            <span class="toggle-title">Only during certain hours</span>
+            <span class="toggle-help">full speed the rest of the day</span>
+          </span>
+          <input id="limit-scheduled" type="checkbox" class="switch" />
+        </label>
+        <div id="limit-hours" class="limit-hours hidden">
+          <div class="limit-times">
+            <input id="limit-from" type="time" aria-label="Limit from" />
+            <span aria-hidden="true">&rarr;</span>
+            <input id="limit-to" type="time" aria-label="Limit until" />
+          </div>
+          <div id="limit-timeline" class="limit-timeline" aria-hidden="true">
+            <span class="limit-timeline-track"></span>
+            <span class="limit-timeline-ticks"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></span>
+          </div>
+        </div>
+        <p id="limit-hint" class="limit-hint" aria-live="polite"></p>
+        <p class="limit-note">Counts for everything you start from now on. A job that's already running keeps its speed, and uploads and downloads pick it up at the next item. A job with its own <code>--bwlimit</code> flag uses that instead.</p>
+        <div class="update-actions limit-actions">
+          <button type="button" id="limit-remove" class="btn btn-ghost">Remove limit</button>
+          <span class="update-actions-spacer"></span>
+          <button type="button" id="limit-cancel" class="btn btn-ghost">Cancel</button>
+          <button type="submit" id="limit-save" class="btn btn-run">Save</button>
+        </div>
+      </form>
+    </div>
+
     <div id="browse-dialog" class="popup-root hidden" aria-hidden="true">
       <div class="popup-backdrop" id="browse-dialog-backdrop"></div>
       <form class="popup-card popup-card-edit" id="browse-dialog-form" role="dialog" aria-modal="true" aria-labelledby="browse-dialog-title">
@@ -1085,7 +1233,10 @@
     <script src="browse-pane.js"></script>
     <script src="browse-actions.js"></script>
     <script src="browse.js"></script>
+    <script src="job-meters.js"></script>
     <script src="renderer.js"></script>
+    <script src="speed-limit.js"></script>
+    <script src="webhook-settings.js"></script>
     <script src="updates.js"></script>
   </body>
 </html>

@@ -1,5 +1,7 @@
+mod approvals;
 mod browse;
 mod history;
+mod notify;
 mod open_copy;
 mod preview;
 mod remotes;
@@ -7,6 +9,7 @@ mod saved_jobs;
 mod scans;
 mod settings;
 mod updates;
+mod webhooks;
 mod window_state;
 
 use std::io::{BufRead, BufReader, Read};
@@ -55,9 +58,48 @@ struct JobRequest {
     #[serde(default)]
     delete_excluded: bool,
     #[serde(default)]
+    resync: bool,
+    #[serde(default)]
     extra_flags: Vec<String>,
     #[serde(default)]
     extra_args: String,
+}
+
+impl JobRequest {
+    fn check(&self) -> Result<(), String> {
+        if !SUPPORTED_OPERATIONS.contains(&self.operation.as_str()) {
+            return Err(format!("Unsupported operation: {}", self.operation));
+        }
+        if self.source.trim().is_empty() || self.destination.trim().is_empty() {
+            return Err("Source and destination are required.".to_string());
+        }
+        Ok(())
+    }
+
+    fn args(&self, limit: Vec<String>) -> Vec<String> {
+        let mut args = vec![
+            self.operation.clone(),
+            self.source.clone(),
+            self.destination.clone(),
+            "--stats".into(),
+            "1s".into(),
+            "--stats-one-line".into(),
+            "--stats-one-line-date".into(),
+            "--verbose".into(),
+        ];
+        if self.dry_run {
+            args.push("--dry-run".into());
+        }
+        if self.delete_excluded && self.operation == "sync" {
+            args.push("--delete-excluded".into());
+        }
+        if self.resync && self.operation == "bisync" {
+            args.push("--resync".into());
+        }
+        args.extend(limit);
+        args.extend(self.extra_flags.iter().cloned());
+        args
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -84,11 +126,15 @@ struct PendingOutput {
     text: String,
     skipped: u64,
     tracker: history::RunTracker,
+    needs_resync: bool,
 }
 
 impl PendingOutput {
     fn push(&mut self, line: &str) {
         self.tracker.read_line(line);
+        if line.contains("--resync") && line.to_ascii_lowercase().contains("must run") {
+            self.needs_resync = true;
+        }
         self.text.push_str(line);
         if self.text.len() > MAX_PENDING_OUTPUT {
             let keep_from = self.text.len() - MAX_PENDING_OUTPUT / 2;
@@ -103,12 +149,14 @@ impl PendingOutput {
 }
 
 #[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct JobFinished {
     id: u64,
     code: i32,
     success: bool,
     message: String,
     cancelled: bool,
+    needs_resync: bool,
 }
 
 #[derive(Serialize)]
@@ -312,27 +360,8 @@ fn start_job(
         return Err("A job is already running.".to_string());
     }
 
-    if !SUPPORTED_OPERATIONS.contains(&job.operation.as_str()) {
-        return Err(format!("Unsupported operation: {}", job.operation));
-    }
-
-    let mut args = vec![
-        job.operation.clone(),
-        job.source.clone(),
-        job.destination.clone(),
-        "--stats".into(),
-        "1s".into(),
-        "--stats-one-line".into(),
-        "--stats-one-line-date".into(),
-        "--verbose".into(),
-    ];
-    if job.dry_run {
-        args.push("--dry-run".into());
-    }
-    if job.delete_excluded && job.operation == "sync" {
-        args.push("--delete-excluded".into());
-    }
-    args.extend(job.extra_flags.iter().cloned());
+    job.check()?;
+    let args = job.args(settings::bwlimit_args(&app));
 
     let mut child = rclone_command()
         .args(&args)
@@ -433,10 +462,13 @@ fn start_job(
             Ok(status) => {
                 let code = status.code().unwrap_or(-1);
                 let success = status.success() && !cancelled;
+                let needs_resync = !success && !cancelled && pending.lock().unwrap().needs_resync;
                 let message = if cancelled {
                     "Job cancelled."
                 } else if success {
                     "Job completed successfully."
+                } else if needs_resync {
+                    "Bisync needs a resync first. Resync is now ticked, run the job again."
                 } else {
                     "Job failed."
                 };
@@ -446,6 +478,7 @@ fn start_job(
                     success,
                     message: message.to_string(),
                     cancelled,
+                    needs_resync,
                 }
             }
             Err(error) => JobFinished {
@@ -454,8 +487,15 @@ fn start_job(
                 success: false,
                 message: error.to_string(),
                 cancelled: false,
+                needs_resync: false,
             },
         };
+        notify::job_finished(
+            &app,
+            run_info.name.as_deref(),
+            &run_info.operation,
+            &finished,
+        );
         if let Some((saved_job_id, _)) = &saved_job {
             saved_jobs::mark_run_finished(&app, saved_job_id, finished.success, finished.cancelled);
         }
@@ -505,6 +545,9 @@ fn record_run(
     run.errors = tracker.errors;
     run.log = tracker.log();
     drop(pending);
+    if !finished.cancelled {
+        webhooks::job_finished(app, &run, finished.success);
+    }
     history::record(app, run);
 }
 
@@ -530,6 +573,7 @@ pub fn run() {
     prepare_linux_webview();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .manage(AppState::default())
         .manage(window_state::WindowState::default())
         .manage(browse::TransferState::default())
@@ -595,6 +639,14 @@ pub fn run() {
             saved_jobs::delete_saved_job,
             settings::get_custom_titlebar,
             settings::set_custom_titlebar,
+            settings::get_bwlimit,
+            webhooks::get_webhooks,
+            webhooks::set_webhooks,
+            webhooks::test_webhook,
+            settings::set_bwlimit,
+            approvals::preview_job_command,
+            approvals::approve_job_command,
+            scans::path_usage,
             history::list_runs,
             history::get_run_log,
             history::delete_run,
