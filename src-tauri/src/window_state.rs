@@ -132,7 +132,7 @@ pub fn persist(window: &WebviewWindow) {
     }
 }
 
-pub fn restore(window: &WebviewWindow) {
+pub fn restore(window: &WebviewWindow, show: bool) {
     let app = window.app_handle();
     let saved = load(app);
     let restored = saved.is_some_and(|bounds| apply_saved(window, &bounds));
@@ -145,8 +145,10 @@ pub fn restore(window: &WebviewWindow) {
     } else {
         remember(window);
     }
-    let _ = window.show();
-    let _ = window.set_focus();
+    if show {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
 
     let tracked = window.clone();
     window.on_window_event(move |event| match event {

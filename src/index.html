@@ -6,6 +6,7 @@
     <title>Glasswing</title>
     <script src="theme-boot.js"></script>
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="migration.css" />
     <link rel="stylesheet" href="theme-catppuccin.css" />
   </head>
   <body>
@@ -51,6 +52,9 @@
         <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.8v.1"/></symbol>
         <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/></symbol>
         <symbol id="i-webhook" viewBox="0 0 24 24"><path d="M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2"/><path d="m6 17 3.13-5.78c.53-.97.1-2.18-.5-3.1a4 4 0 1 1 6.89-4.06"/><path d="m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8"/></symbol>
+        <symbol id="i-calendar" viewBox="0 0 24 24"><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h5"/><circle cx="16" cy="16" r="6"/><path d="M16 13.5V16l1.6 1"/></symbol>
+        <symbol id="i-migrate" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="M8.5 14.5h6"/><path d="m12.5 12 2.5 2.5-2.5 2.5"/></symbol>
+        <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
         <symbol id="i-split" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></symbol>
         <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
         <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
@@ -196,9 +200,10 @@
                   <h2>New job</h2>
                   <p class="panel-subtitle">Pick what to move and where it goes.</p>
                 </div>
-                <button type="button" class="btn btn-ghost" data-soon="Migrate">
-                  <svg class="icon"><use href="#i-jobs" /></svg>
+                <button type="button" class="btn btn-ghost migration-open" id="migration-open" title="Move everything from one cloud to another">
+                  <svg class="icon"><use href="#i-migrate" /></svg>
                   Migrate
+                  <span id="migration-badge" class="migration-badge hidden"></span>
                 </button>
               </div>
 
@@ -1032,6 +1037,101 @@
       </div>
     </div>
 
+    <div id="schedule-dialog" class="popup-root hidden" aria-hidden="true">
+      <div class="popup-backdrop" id="schedule-backdrop"></div>
+      <form class="popup-card popup-card-speed popup-card-schedule" id="schedule-form" role="dialog" aria-modal="true" aria-labelledby="schedule-title" novalidate>
+        <div class="limit-head">
+          <span class="limit-icon" aria-hidden="true"><svg class="icon"><use href="#i-calendar" /></svg></span>
+          <div>
+            <p id="schedule-title" class="popup-title">Schedule job</p>
+            <p id="schedule-job-name" class="popup-message schedule-job-name"></p>
+          </div>
+        </div>
+        <p class="hook-label" id="schedule-type-label">Repeat</p>
+        <div id="schedule-type" class="limit-presets schedule-types" role="radiogroup" aria-labelledby="schedule-type-label">
+          <label class="limit-preset"><input type="radio" name="schedule-type" value="off" /><span>Off</span></label>
+          <label class="limit-preset"><input type="radio" name="schedule-type" value="interval" /><span>Every few hours</span></label>
+          <label class="limit-preset"><input type="radio" name="schedule-type" value="daily" /><span>Daily</span></label>
+          <label class="limit-preset"><input type="radio" name="schedule-type" value="weekly" /><span>Weekly</span></label>
+        </div>
+        <div class="schedule-when">
+          <label id="schedule-interval-row" class="schedule-row">
+            <span class="hook-label">Every</span>
+            <span class="schedule-hours">
+              <input id="schedule-hours" type="number" min="1" max="168" step="1" value="6" />
+              <span>hours</span>
+            </span>
+          </label>
+          <div id="schedule-days-row" class="schedule-row">
+            <div class="schedule-days-head">
+              <span class="hook-label" id="schedule-days-label">Days</span>
+              <span class="schedule-days-quick">
+                <button type="button" class="schedule-days-preset" data-schedule-days="1,2,3,4,5">Weekdays</button>
+                <button type="button" class="schedule-days-preset" data-schedule-days="0,6">Weekends</button>
+              </span>
+            </div>
+            <div class="schedule-days" role="group" aria-labelledby="schedule-days-label">
+              <label class="schedule-day"><input type="checkbox" value="1" /><span>Mon</span></label>
+              <label class="schedule-day"><input type="checkbox" value="2" /><span>Tue</span></label>
+              <label class="schedule-day"><input type="checkbox" value="3" /><span>Wed</span></label>
+              <label class="schedule-day"><input type="checkbox" value="4" /><span>Thu</span></label>
+              <label class="schedule-day"><input type="checkbox" value="5" /><span>Fri</span></label>
+              <label class="schedule-day"><input type="checkbox" value="6" /><span>Sat</span></label>
+              <label class="schedule-day"><input type="checkbox" value="0" /><span>Sun</span></label>
+            </div>
+          </div>
+          <label id="schedule-time-row" class="schedule-row">
+            <span class="hook-label">At</span>
+            <input id="schedule-time" type="time" value="02:00" />
+          </label>
+        </div>
+        <label id="schedule-catchup-row" class="run-confirm-remember schedule-check">
+          <input id="schedule-catchup" type="checkbox" checked />
+          <span>If a run is missed, run it as soon as Glasswing is back</span>
+        </label>
+        <div id="schedule-next" class="schedule-next" aria-live="polite"></div>
+        <div id="schedule-command-wrap" class="schedule-command-wrap">
+          <p class="hook-label">Runs without asking</p>
+          <pre id="schedule-command" class="schedule-command"></pre>
+        </div>
+        <div class="schedule-background">
+          <p class="hook-label">All scheduled jobs</p>
+          <label class="run-confirm-remember schedule-check">
+            <input id="schedule-run-in-background" type="checkbox" />
+            <span>Keep running in the tray when the window is closed</span>
+          </label>
+          <label class="run-confirm-remember schedule-check">
+            <input id="schedule-open-at-login" type="checkbox" />
+            <span>Start Glasswing with Windows <span id="schedule-login-note" class="schedule-login-note"></span></span>
+          </label>
+        </div>
+        <p id="schedule-error" class="hook-result is-error" aria-live="polite"></p>
+        <div class="update-actions limit-actions">
+          <span class="update-actions-spacer"></span>
+          <button type="button" id="schedule-cancel" class="btn btn-ghost">Cancel</button>
+          <button type="submit" id="schedule-save" class="btn btn-run">Save</button>
+        </div>
+      </form>
+    </div>
+
+    <div id="migration-dialog" class="popup-root hidden" aria-hidden="true">
+      <div class="popup-backdrop" id="migration-backdrop"></div>
+      <div class="popup-card popup-card-migration" role="dialog" aria-modal="true" aria-labelledby="migration-title">
+        <div class="migration-head">
+          <span class="limit-icon" aria-hidden="true"><svg class="icon"><use href="#i-migrate" /></svg></span>
+          <div class="migration-head-text">
+            <p id="migration-title" class="popup-title">Cloud migration</p>
+            <p class="popup-message">Move a whole cloud, checked file by file</p>
+          </div>
+          <button id="migration-close" type="button" class="btn btn-ghost btn-icon migration-close" aria-label="Close">
+            <svg class="icon icon-sm"><use href="#i-x" /></svg>
+          </button>
+        </div>
+        <div id="migration-body" class="migration-body"></div>
+        <div id="migration-foot" class="migration-foot"></div>
+      </div>
+    </div>
+
     <div id="hook-dialog" class="popup-root hidden" aria-hidden="true">
       <div class="popup-backdrop" id="hook-backdrop"></div>
       <form class="popup-card popup-card-speed" id="hook-form" role="dialog" aria-modal="true" aria-labelledby="hook-title" aria-describedby="hook-message" novalidate>
@@ -1237,6 +1337,8 @@
     <script src="renderer.js"></script>
     <script src="speed-limit.js"></script>
     <script src="webhook-settings.js"></script>
+    <script src="job-schedule.js"></script>
+    <script src="migration-wizard.js"></script>
     <script src="updates.js"></script>
   </body>
 </html>

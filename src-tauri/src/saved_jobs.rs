@@ -49,7 +49,7 @@ fn default_true() -> bool {
     true
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JobSettings {
     pub operation: String,
@@ -251,10 +251,39 @@ pub fn mark_run_finished(app: &AppHandle, id: &str, success: bool, cancelled: bo
     }
 }
 
+pub fn list(app: &AppHandle) -> Result<Vec<SavedJob>, String> {
+    let _guard = LOCK.lock().unwrap();
+    read(app)
+}
+
+pub fn update(
+    app: &AppHandle,
+    change: impl FnOnce(&mut Vec<SavedJob>) -> Result<bool, String>,
+) -> Result<Vec<SavedJob>, String> {
+    let _guard = LOCK.lock().unwrap();
+    let mut jobs = read(app)?;
+    if !change(&mut jobs)? {
+        return Ok(jobs);
+    }
+    let jobs = write(app, jobs)?;
+    notify(app);
+    Ok(jobs)
+}
+
+pub fn remove(app: &AppHandle, id: &str) -> Result<Vec<SavedJob>, String> {
+    let jobs = update(app, |jobs| {
+        let before = jobs.len();
+        jobs.retain(|saved| saved.id != id);
+        Ok(jobs.len() != before)
+    })?;
+    crate::schedules::dequeue(id);
+    crate::schedules::refresh(app);
+    Ok(jobs)
+}
+
 #[tauri::command]
 pub fn list_saved_jobs(app: AppHandle) -> Result<Vec<SavedJob>, String> {
-    let _guard = LOCK.lock().unwrap();
-    read(&app)
+    list(&app)
 }
 
 #[tauri::command]
@@ -263,9 +292,17 @@ pub fn save_job(
     job: JobSettings,
     name: Option<String>,
 ) -> Result<Vec<SavedJob>, String> {
+    save(&app, job, name)
+}
+
+pub fn save(
+    app: &AppHandle,
+    job: JobSettings,
+    name: Option<String>,
+) -> Result<Vec<SavedJob>, String> {
     let job = job.normalized()?;
     let _guard = LOCK.lock().unwrap();
-    let mut jobs = read(&app)?;
+    let mut jobs = read(app)?;
     let signature = settings_signature(&job);
     let existing = jobs
         .iter()
@@ -311,7 +348,7 @@ pub fn save_job(
         run_count: existing.as_ref().map(|saved| saved.run_count).unwrap_or(0),
         schedule: existing.and_then(|saved| saved.schedule),
     });
-    write(&app, jobs)
+    write(app, jobs)
 }
 
 #[tauri::command]
@@ -362,12 +399,7 @@ pub fn rename_saved_job(app: AppHandle, id: String, name: String) -> Result<Vec<
 
 #[tauri::command]
 pub fn delete_saved_job(app: AppHandle, id: String) -> Result<Vec<SavedJob>, String> {
-    let _guard = LOCK.lock().unwrap();
-    let jobs = read(&app)?;
-    write(
-        &app,
-        jobs.into_iter().filter(|saved| saved.id != id).collect(),
-    )
+    remove(&app, &id)
 }
 
 #[cfg(test)]

@@ -1,12 +1,14 @@
 mod approvals;
 mod browse;
 mod history;
+mod migrations;
 mod notify;
 mod open_copy;
 mod preview;
 mod remotes;
 mod saved_jobs;
 mod scans;
+mod schedules;
 mod settings;
 mod updates;
 mod webhooks;
@@ -29,6 +31,11 @@ struct ActiveJob {
     id: u64,
     child: Arc<Mutex<Child>>,
     killed: Arc<AtomicBool>,
+    saved_job: Option<(String, String)>,
+    operation: String,
+    source: String,
+    destination: String,
+    scheduled: bool,
 }
 
 #[derive(Default)]
@@ -108,6 +115,127 @@ struct JobStarted {
     operation: String,
     source: String,
     destination: String,
+    scheduled: bool,
+    name: Option<String>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MigrationCopyProgress {
+    id: String,
+    kind: &'static str,
+    run_bytes: u64,
+    speed: Option<String>,
+}
+
+pub(crate) fn split_args(text: &str) -> Vec<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut args = Vec::new();
+    let mut current: Option<String> = None;
+    let mut index = 0;
+    while index < chars.len() {
+        let character = chars[index];
+        if character.is_whitespace() {
+            if let Some(arg) = current.take() {
+                args.push(arg);
+            }
+            index += 1;
+            continue;
+        }
+        let piece = current.get_or_insert_with(String::new);
+        if character == '"' || character == '\'' {
+            if let Some(offset) = chars[index + 1..]
+                .iter()
+                .position(|next| *next == character)
+            {
+                piece.extend(&chars[index + 1..index + 1 + offset]);
+                index += offset + 2;
+                continue;
+            }
+        }
+        let end = chars[index..]
+            .iter()
+            .position(|next| next.is_whitespace())
+            .map_or(chars.len(), |offset| index + offset);
+        piece.extend(&chars[index..end]);
+        index = end;
+    }
+    if let Some(arg) = current {
+        args.push(arg);
+    }
+    args
+}
+
+fn now_millis() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or_default()
+}
+
+pub(crate) fn job_active(app: &AppHandle) -> bool {
+    app.state::<AppState>().active_job.lock().unwrap().is_some()
+}
+
+pub(crate) fn active_saved_job(app: &AppHandle) -> Option<String> {
+    app.state::<AppState>()
+        .active_job
+        .lock()
+        .unwrap()
+        .as_ref()
+        .and_then(|job| job.saved_job.as_ref().map(|(id, _)| id.clone()))
+}
+
+pub(crate) fn running_job_label(app: &AppHandle) -> Option<String> {
+    let state = app.state::<AppState>();
+    let active = state.active_job.lock().unwrap();
+    let job = active.as_ref()?;
+    Some(match &job.saved_job {
+        Some((_, name)) if !name.trim().is_empty() => format!("\u{201c}{name}\u{201d}"),
+        _ => "A job".to_string(),
+    })
+}
+
+pub(crate) fn start_saved_job(app: &AppHandle, job: &saved_jobs::SavedJob) -> Result<(), String> {
+    let request = JobRequest {
+        operation: job.operation.clone(),
+        source: job.source.clone(),
+        destination: job.destination.clone(),
+        dry_run: job.dry_run,
+        delete_excluded: job.delete_excluded,
+        resync: false,
+        extra_flags: split_args(&job.extra_args),
+        extra_args: job.extra_args.clone(),
+    };
+    launch(app, request, true).map(|_| ())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ActiveJobInfo {
+    id: u64,
+    operation: String,
+    source: String,
+    destination: String,
+    scheduled: bool,
+    name: Option<String>,
+}
+
+#[tauri::command]
+fn get_active_job(state: State<'_, AppState>) -> Option<ActiveJobInfo> {
+    state
+        .active_job
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|job| ActiveJobInfo {
+            id: job.id,
+            operation: job.operation.clone(),
+            source: job.source.clone(),
+            destination: job.destination.clone(),
+            scheduled: job.scheduled,
+            name: job.saved_job.as_ref().map(|(_, name)| name.clone()),
+        })
 }
 
 const MAX_PENDING_OUTPUT: usize = 4 * 1024 * 1024;
@@ -350,11 +478,13 @@ fn flush_output(app: &AppHandle, id: u64, pending: &Mutex<PendingOutput>) {
 }
 
 #[tauri::command]
-fn start_job(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    job: JobRequest,
-) -> Result<StartResult, String> {
+fn start_job(app: AppHandle, job: JobRequest) -> Result<StartResult, String> {
+    launch(&app, job, false).map(|id| StartResult { id })
+}
+
+fn launch(app: &AppHandle, job: JobRequest, scheduled: bool) -> Result<u64, String> {
+    let app = app.clone();
+    let state = app.state::<AppState>();
     let mut active_job = state.active_job.lock().unwrap();
     if active_job.is_some() {
         return Err("A job is already running.".to_string());
@@ -370,22 +500,12 @@ fn start_job(
         .spawn()
         .map_err(spawn_error)?;
 
-    let id = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or_default();
+    let id = now_millis();
 
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
     let child = Arc::new(Mutex::new(child));
     let killed = Arc::new(AtomicBool::new(false));
-
-    *active_job = Some(ActiveJob {
-        id,
-        child: Arc::clone(&child),
-        killed: Arc::clone(&killed),
-    });
-    drop(active_job);
 
     let saved_job = saved_jobs::mark_run_started(
         &app,
@@ -399,6 +519,23 @@ fn start_job(
         ),
     );
 
+    *active_job = Some(ActiveJob {
+        id,
+        child: Arc::clone(&child),
+        killed: Arc::clone(&killed),
+        saved_job: saved_job.clone(),
+        operation: job.operation.clone(),
+        source: job.source.clone(),
+        destination: job.destination.clone(),
+        scheduled,
+    });
+    drop(active_job);
+
+    let migration_id = saved_job
+        .as_ref()
+        .filter(|_| !job.dry_run)
+        .and_then(|(job_id, _)| migrations::copying_for_job(&app, job_id));
+
     let run_info = history::RunRecord {
         id: String::new(),
         job_id: saved_job.as_ref().map(|(job_id, _)| job_id.clone()),
@@ -409,7 +546,7 @@ fn start_job(
         dry_run: job.dry_run,
         delete_excluded: job.delete_excluded && job.operation == "sync",
         extra_args: job.extra_args.trim().to_string(),
-        scheduled: false,
+        scheduled,
         started_at: id,
         finished_at: id,
         status: String::new(),
@@ -429,6 +566,8 @@ fn start_job(
             operation: job.operation,
             source: job.source,
             destination: job.destination,
+            scheduled,
+            name: saved_job.as_ref().map(|(_, name)| name.clone()),
         },
     );
 
@@ -442,8 +581,34 @@ fn start_job(
     }
 
     thread::spawn(move || {
+        let mut progress_at = 0;
         let status = loop {
             flush_output(&app, id, &pending);
+            if let Some(migration_id) = &migration_id {
+                let now = now_millis();
+                if now - progress_at >= 1000 {
+                    progress_at = now;
+                    let (transferred, speed) = {
+                        let pending = pending.lock().unwrap();
+                        (
+                            pending.tracker.transferred.clone(),
+                            pending.tracker.speed.clone(),
+                        )
+                    };
+                    if let Some(run_bytes) = transferred.as_deref().and_then(migrations::parse_size)
+                    {
+                        let _ = app.emit(
+                            "migration-progress",
+                            MigrationCopyProgress {
+                                id: migration_id.clone(),
+                                kind: "copy",
+                                run_bytes,
+                                speed,
+                            },
+                        );
+                    }
+                }
+            }
             match child.lock().unwrap().try_wait() {
                 Ok(Some(status)) => break Ok(status),
                 Ok(None) => {}
@@ -507,9 +672,11 @@ fn start_job(
         if active_job.as_ref().is_some_and(|job| job.id == id) {
             *active_job = None;
         }
+        drop(active_job);
+        schedules::job_finished(&app);
     });
 
-    Ok(StartResult { id })
+    Ok(id)
 }
 
 fn record_run(
@@ -541,6 +708,7 @@ fn record_run(
     };
     run.transferred = tracker.transferred.clone();
     run.total = tracker.total.clone();
+    run.speed = tracker.speed.clone();
     run.files = tracker.files();
     run.errors = tracker.errors;
     run.log = tracker.log();
@@ -548,6 +716,7 @@ fn record_run(
     if !finished.cancelled {
         webhooks::job_finished(app, &run, finished.success);
     }
+    migrations::job_finished(app, &run, finished.success, finished.cancelled);
     history::record(app, run);
 }
 
@@ -571,7 +740,16 @@ fn prepare_linux_webview() {
 pub fn run() {
     #[cfg(target_os = "linux")]
     prepare_linux_webview();
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(not(debug_assertions))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        schedules::show_window(app);
+    }));
+    builder
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![schedules::HIDDEN_ARG]),
+        ))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .manage(AppState::default())
@@ -588,8 +766,15 @@ pub fn run() {
                 if !settings::custom_titlebar(app.handle()) {
                     let _ = window.set_decorations(true);
                 }
-                window_state::restore(&window);
+                let hidden = schedules::started_hidden();
+                if hidden {
+                    schedules::mark_hidden();
+                }
+                window_state::restore(&window, !hidden);
+                let handle = app.handle().clone();
+                window.on_window_event(move |event| schedules::on_window_event(&handle, event));
             }
+            schedules::start(app.handle());
             updates::clean_up(app.handle());
             open_copy::clean_up();
             Ok(())
@@ -623,6 +808,20 @@ pub fn run() {
             preview::close_preview,
             start_job,
             stop_job,
+            get_active_job,
+            schedules::set_job_schedule,
+            schedules::preview_job_schedule,
+            schedules::get_schedule_settings,
+            schedules::set_schedule_settings,
+            migrations::list_migrations,
+            migrations::scan_migration,
+            migrations::cancel_migration_task,
+            migrations::create_migration,
+            migrations::run_migration_now,
+            migrations::verify_migration,
+            migrations::mark_migration_seen,
+            migrations::cleanup_migration,
+            migrations::remove_migration,
             remotes::get_config_path,
             remotes::list_remote_entries,
             remotes::get_config_providers,
@@ -673,6 +872,24 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn flags_split_like_the_form_does() {
+        assert_eq!(
+            split_args(r#"--max-duration 6h --exclude "My Files/**" "a b"c --x='a b'"#),
+            vec![
+                "--max-duration",
+                "6h",
+                "--exclude",
+                "My Files/**",
+                "a bc",
+                "--x='a",
+                "b'"
+            ]
+        );
+        assert_eq!(split_args("  "), Vec::<String>::new());
+        assert_eq!(split_args(r#"--a "open"#), vec!["--a", "\"open"]);
+    }
 
     #[test]
     fn pending_output_stays_bounded_and_counts_dropped_lines() {
