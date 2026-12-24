@@ -54,6 +54,7 @@ pub struct RunRecord {
 #[derive(Default)]
 pub struct RunTracker {
     pub transferred: Option<String>,
+    pub speed: Option<String>,
     pub total: Option<String>,
     pub files: Option<u64>,
     pub errors: u64,
@@ -72,6 +73,7 @@ const FILE_MARKERS: [&str; 5] = [
 
 struct Stats<'a> {
     transferred: &'a str,
+    speed: &'a str,
     total: &'a str,
     files: Option<u64>,
 }
@@ -81,7 +83,7 @@ fn parse_stats(line: &str) -> Option<Stats<'_>> {
     let head = &line[..eta];
     let body = &head[head.rfind(" - ")? + 3..];
     let mut parts = body.rsplitn(3, ',');
-    let _speed = parts.next()?;
+    let speed = parts.next()?.trim();
     let percent = parts.next()?.trim();
     let amounts = parts.next()?.trim();
     if percent != "-" && !percent.ends_with('%') {
@@ -97,6 +99,7 @@ fn parse_stats(line: &str) -> Option<Stats<'_>> {
     });
     Some(Stats {
         transferred: transferred.trim(),
+        speed,
         total: total.trim(),
         files,
     })
@@ -115,6 +118,8 @@ impl RunTracker {
             self.file_lines += 1;
         } else if let Some(stats) = parse_stats(line) {
             self.transferred = Some(stats.transferred.to_string());
+            self.speed =
+                Some(stats.speed.to_string()).filter(|speed| !speed.is_empty() && speed != "-");
             self.total = Some(stats.total.to_string());
             if stats.files.is_some() {
                 self.files = stats.files;

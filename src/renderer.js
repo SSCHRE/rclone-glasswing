@@ -619,8 +619,21 @@ function formatRelative(timestamp) {
   return "just now";
 }
 
+function scheduleLabel(job) {
+  const schedule = job.schedule;
+  if (!schedule?.enabled) {
+    return "";
+  }
+  const next = schedule.nextRunAt ? `, next ${window.JobSchedule?.formatNextRun(schedule.nextRunAt) || ""}` : "";
+  return `${schedule.description}${next}`;
+}
+
 function savedJobMeta(job) {
   const parts = [];
+  const schedule = scheduleLabel(job);
+  if (schedule) {
+    parts.push({ text: schedule, tone: "scheduled" });
+  }
   if (job.lastRunAt && job.runCount > 0) {
     parts.push({ text: `Ran ${formatRelative(job.lastRunAt)}` });
     if (job.lastRunSuccess === true) {
@@ -725,6 +738,9 @@ function savedJobItem(job, currentSignature, running) {
   actions.className = "saved-job-actions";
   const update = iconButton("i-upload", isCurrent ? "Already matches the form" : "Update with the current form", "update");
   update.disabled = isCurrent || running;
+  const scheduled = Boolean(job.schedule?.enabled);
+  const schedule = iconButton("i-calendar", scheduled ? "Change the schedule" : "Schedule", "schedule");
+  schedule.classList.toggle("is-scheduled", scheduled);
   const rename = iconButton("i-pencil", "Rename", "rename");
   const remove = iconButton("i-trash", pendingDeleteId === job.id ? "Click again to delete" : "Delete", "delete");
   remove.classList.add("is-danger");
@@ -734,7 +750,7 @@ function savedJobItem(job, currentSignature, running) {
     label.textContent = "Delete?";
     remove.append(label);
   }
-  actions.append(update, rename, remove);
+  actions.append(schedule, update, rename, remove);
 
   item.append(main, actions);
   return item;
@@ -853,6 +869,15 @@ elements.savedJobsList.addEventListener("click", async (event) => {
       return;
     }
     await runSavedJobsChange(() => window.rcloneGui.updateSavedJob(job.id, settings), `Updated “${job.name}”.`);
+  } else if (action === "schedule") {
+    window.JobSchedule?.open(job, {
+      onSaved: (saved, jobs) => {
+        savedJobs = jobs;
+        renderSavedJobs();
+        const text = saved?.schedule?.enabled ? `“${job.name}” runs ${scheduleLabel(saved).replace(/^./, (first) => first.toLowerCase())}.` : `“${job.name}” only runs when you start it.`;
+        window.Toast.show({ title: saved?.schedule?.enabled ? "Schedule saved" : "Schedule off", text, tone: "success", duration: 5000 });
+      },
+    });
   } else if (action === "rename") {
     renamingId = renamingId === job.id ? null : job.id;
     renderSavedJobs();
@@ -1065,6 +1090,25 @@ elements.stopJob.addEventListener("click", async () => {
   await window.rcloneGui.stopJob();
 });
 
+function adoptJob(job) {
+  if (!job || activeJobId !== null || startingJob) {
+    return;
+  }
+  activeJobId = job.id;
+  setRunning(true);
+  outputPanel.startJob({ operation: job.operation, source: job.source, destination: job.destination });
+  const label = job.name ? `“${job.name}”` : "A scheduled job";
+  setStatus(`${label} is running.`, "running", { hideAfter: 5000 });
+}
+
+window.rcloneGui?.onJobStarted((job) => {
+  if (job.scheduled) {
+    adoptJob(job);
+  }
+});
+
+window.rcloneGui?.onSchedulesChanged(() => renderSavedJobs());
+
 window.rcloneGui?.onJobOutput(({ id, text, skipped }) => {
   if (id === activeJobId) {
     outputPanel.appendOutput(text, skipped);
@@ -1120,6 +1164,7 @@ async function init() {
 
   await Promise.all([loadRemotes(), loadSavedJobs()]);
   window.JobMeters.update();
+  adoptJob(await window.rcloneGui.getActiveJob().catch(() => null));
 }
 
 init();
