@@ -11,6 +11,7 @@ mod scans;
 mod schedules;
 mod settings;
 mod updates;
+mod vaults;
 mod webhooks;
 mod window_state;
 
@@ -828,6 +829,8 @@ pub fn run() {
             remotes::get_remote_redacted,
             remotes::delete_remote,
             remotes::create_remote,
+            vaults::inspect_vault_target,
+            vaults::create_vault,
             remotes::authorize_provider,
             remotes::reconnect_remote,
             remotes::open_rclone_config,

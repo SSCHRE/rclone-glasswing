@@ -557,7 +557,13 @@ document.getElementById("insert-remote-dest").addEventListener("click", () => in
 
 elements.refreshRemotes.addEventListener("click", () => loadRemotes({ showFeedback: true }));
 document.getElementById("manage-remotes").addEventListener("click", () => {
-  window.RemoteManager?.open({ onChanged: () => loadRemotes() });
+  window.RemoteManager?.open({
+    onChanged: () => loadRemotes(),
+    onBrowse: (name) => {
+      window.Browse?.openRemote(name);
+      showView("browse");
+    },
+  });
 });
 elements.popupClose.addEventListener("click", hidePopup);
 elements.popupRoot.querySelector("[data-popup-close]").addEventListener("click", hidePopup);
