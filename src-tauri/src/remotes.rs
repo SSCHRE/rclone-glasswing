@@ -8,13 +8,13 @@ use crate::rclone_command;
 
 static PROVIDERS: Mutex<Option<Value>> = Mutex::new(None);
 
-struct RcloneOutput {
-    success: bool,
-    stdout: String,
-    stderr: String,
+pub(crate) struct RcloneOutput {
+    pub success: bool,
+    pub stdout: String,
+    pub stderr: String,
 }
 
-async fn run(args: Vec<String>) -> Result<RcloneOutput, String> {
+pub(crate) async fn run(args: Vec<String>) -> Result<RcloneOutput, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let output = rclone_command()
             .args(&args)
@@ -30,7 +30,7 @@ async fn run(args: Vec<String>) -> Result<RcloneOutput, String> {
     .map_err(|error| error.to_string())?
 }
 
-fn args(parts: &[&str]) -> Vec<String> {
+pub(crate) fn args(parts: &[&str]) -> Vec<String> {
     parts.iter().map(|part| part.to_string()).collect()
 }
 
@@ -52,7 +52,7 @@ pub(crate) fn clean_error(stderr: &str, fallback: &str) -> String {
         .unwrap_or_else(|| fallback.to_string())
 }
 
-fn is_valid_remote_name(name: &str) -> bool {
+pub(crate) fn is_valid_remote_name(name: &str) -> bool {
     let mut chars = name.chars();
     matches!(chars.next(), Some(first) if first.is_ascii_alphanumeric())
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
@@ -60,12 +60,12 @@ fn is_valid_remote_name(name: &str) -> bool {
 
 #[derive(Serialize)]
 pub struct RemoteEntry {
-    name: String,
+    pub name: String,
     #[serde(rename = "type")]
     kind: String,
 }
 
-async fn read_remote_entries() -> Result<Vec<RemoteEntry>, String> {
+pub(crate) async fn read_remote_entries() -> Result<Vec<RemoteEntry>, String> {
     let result = run(args(&["config", "dump"])).await?;
     if !result.success {
         return Err(clean_error(

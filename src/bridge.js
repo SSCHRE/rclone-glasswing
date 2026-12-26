@@ -102,6 +102,8 @@
     getRemoteRedacted: (name) => call("get_remote_redacted", { name }),
     createRemote: (request) => call("create_remote", { request }),
     deleteRemote: (name) => call("delete_remote", { name }),
+    inspectVaultTarget: (target) => call("inspect_vault_target", { target }),
+    createVault: (request) => call("create_vault", { request }),
     authorizeProvider: (provider) => call("authorize_provider", { provider }),
     reconnectRemote: (name) => call("reconnect_remote", { name }),
     openRcloneConfig: () => call("open_rclone_config"),

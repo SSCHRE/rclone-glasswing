@@ -12,6 +12,8 @@
     list: $("rm-list"),
     listEmpty: $("rm-list-empty"),
     addBtn: $("rm-add"),
+    vaultBtn: $("rm-vault"),
+    panelVault: $("rm-panel-vault"),
     refreshBtn: $("rm-refresh"),
     panelEmpty: $("rm-panel-empty"),
     panelDetail: $("rm-panel-detail"),
@@ -46,11 +48,12 @@
   let selected = null;
   let busy = false;
   let onChanged = null;
+  let onBrowse = null;
 
   function setBusy(next) {
     busy = next;
     for (const control of [
-      ui.addBtn, ui.refreshBtn, ui.reconnectBtn, ui.deleteBtn, ui.confirmDelete,
+      ui.addBtn, ui.vaultBtn, ui.refreshBtn, ui.reconnectBtn, ui.deleteBtn, ui.confirmDelete,
       ui.createSubmit, ui.createCancel, ui.authorizeBtn,
     ]) {
       control.disabled = next;
@@ -74,7 +77,11 @@
     ui.panelEmpty.classList.toggle("hidden", mode !== "empty");
     ui.panelDetail.classList.toggle("hidden", mode !== "detail");
     ui.panelAdd.classList.toggle("hidden", mode !== "add");
-    const panel = { empty: ui.panelEmpty, detail: ui.panelDetail, add: ui.panelAdd }[mode];
+    ui.panelVault.classList.toggle("hidden", mode !== "vault");
+    if (mode !== "vault") {
+      window.VaultWizard.reset();
+    }
+    const panel = { empty: ui.panelEmpty, detail: ui.panelDetail, add: ui.panelAdd, vault: ui.panelVault }[mode];
     restart(panel, "is-entering");
   }
 
@@ -129,7 +136,11 @@
       type.textContent = entry.type;
 
       button.append(avatar, name, type);
-      button.addEventListener("click", () => void selectRemote(entry.name));
+      button.addEventListener("click", () => {
+        if (!busy) {
+          void selectRemote(entry.name);
+        }
+      });
       item.appendChild(button);
       ui.list.appendChild(item);
     });
@@ -144,7 +155,7 @@
     renderList();
     if (keep) {
       await selectRemote(selected, { animate: false });
-    } else if (ui.panelAdd.classList.contains("hidden")) {
+    } else if (ui.panelAdd.classList.contains("hidden") && ui.panelVault.classList.contains("hidden")) {
       showPanel("empty");
     }
   }
@@ -472,6 +483,28 @@
     ui.createName.focus();
   }
 
+  function beginVault() {
+    selected = null;
+    renderList();
+    showPanel("vault");
+    window.VaultWizard.begin({
+      container: ui.panelVault,
+      remotes: () => entries,
+      setBusy,
+      onCancel: () => showPanel("empty"),
+      onCreated: async (list) => {
+        entries = list;
+        renderList();
+        await notifyChanged();
+      },
+      onOpen: (name) => void selectRemote(name),
+      onBrowse: (name) => {
+        close();
+        onBrowse?.(name);
+      },
+    });
+  }
+
   async function submitCreate() {
     const provider = selectedProvider();
     const name = ui.createName.value.trim();
@@ -520,8 +553,9 @@
     }
   }
 
-  async function open({ onChanged: changed } = {}) {
+  async function open({ onChanged: changed, onBrowse: browse } = {}) {
     onChanged = changed || null;
+    onBrowse = browse || null;
     selected = null;
     ui.root.classList.remove("hidden");
     ui.root.setAttribute("aria-hidden", "false");
@@ -553,6 +587,7 @@
     ui.root.setAttribute("aria-hidden", "true");
     selected = null;
     hideConfirm();
+    window.VaultWizard.reset();
   }
 
   function isOpen() {
@@ -560,6 +595,7 @@
   }
 
   ui.addBtn.addEventListener("click", beginAdd);
+  ui.vaultBtn.addEventListener("click", beginVault);
   ui.refreshBtn.addEventListener("click", async () => {
     setBusy(true);
     try {
