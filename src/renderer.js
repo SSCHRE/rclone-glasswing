@@ -186,8 +186,20 @@ function setRunning(isRunning) {
   }
 }
 
+function trimSlashes(path) {
+  let start = 0;
+  let end = path.length;
+  while (path[start] === "/") {
+    start += 1;
+  }
+  while (end > start && path[end - 1] === "/") {
+    end -= 1;
+  }
+  return path.slice(start, end);
+}
+
 function formatRemotePath(remote, subPath) {
-  const trimmedPath = subPath.trim().replace(/^\/+|\/+$/g, "");
+  const trimmedPath = trimSlashes(subPath.trim());
   return trimmedPath ? `${remote}:${trimmedPath}` : `${remote}:`;
 }
 
@@ -910,7 +922,7 @@ elements.savedJobsList.addEventListener("keydown", (event) => {
   }
   if (event.key === "Enter") {
     event.preventDefault();
-    commitRename(input);
+    void commitRename(input);
   } else if (event.key === "Escape") {
     event.stopPropagation();
     renamingId = null;
@@ -921,7 +933,7 @@ elements.savedJobsList.addEventListener("keydown", (event) => {
 elements.savedJobsList.addEventListener("focusout", (event) => {
   const input = event.target.closest("[data-rename-for]");
   if (input && renamingId === input.dataset.renameFor) {
-    commitRename(input);
+    void commitRename(input);
   }
 });
 
@@ -1173,4 +1185,4 @@ async function init() {
   adoptJob(await window.rcloneGui.getActiveJob().catch(() => null));
 }
 
-init();
+void init();

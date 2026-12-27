@@ -322,6 +322,14 @@
     }
   }
 
+  function doubleEndSlashes(text) {
+    let end = text.length;
+    while (end > 0 && text[end - 1] === "\\") {
+      end -= 1;
+    }
+    return text + text.slice(end);
+  }
+
   function quoteArg(value) {
     if (PLAIN_ARG.test(value)) {
       return value;
@@ -329,11 +337,7 @@
     if (!IS_WINDOWS) {
       return `'${value.split("'").join("'\\''")}'`;
     }
-    const escaped = value.replace(
-      /(\\*)("|$)/g,
-      (_match, slashes, quote) => slashes + slashes + (quote ? '\\"' : ""),
-    );
-    return `"${escaped}"`;
+    return `"${value.split('"').map(doubleEndSlashes).join('\\"')}"`;
   }
 
   function rebuildCommand(run) {
