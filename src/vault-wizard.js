@@ -94,9 +94,21 @@
     return { remote: state.remote || null, folder: state.folder };
   }
 
+  function trimSlashes(path) {
+    const isSlash = (character) => character === "/" || character === "\\";
+    let start = 0;
+    let end = path.length;
+    while (start < end && isSlash(path[start])) {
+      start += 1;
+    }
+    while (end > start && isSlash(path[end - 1])) {
+      end -= 1;
+    }
+    return path.slice(start, end);
+  }
+
   function targetLabel() {
-    const folder = state.folder.replace(/^[\\/]+|[\\/]+$/g, "");
-    return state.remote === LOCAL ? state.folder : `${state.remote}:${folder}`;
+    return state.remote === LOCAL ? state.folder : `${state.remote}:${trimSlashes(state.folder)}`;
   }
 
   function isExisting() {
