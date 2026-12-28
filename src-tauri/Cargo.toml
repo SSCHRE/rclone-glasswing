@@ -1,6 +1,6 @@
 [package]
 name = "glasswing"
-version = "0.5.5"
+version = "0.6.0"
 description = "Glasswing — a Tauri based Rclone GUI with a live job dashboard and modern UI."
 license = "MIT"
 edition = "2021"
@@ -29,6 +29,9 @@ ureq = { version = "3", default-features = false, features = ["rustls", "platfor
 [target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
 tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
 
 [profile.release]
 codegen-units = 1

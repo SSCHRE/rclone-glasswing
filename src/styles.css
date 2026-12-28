@@ -1096,6 +1096,7 @@ div.saved-job-main {
 }
 
 input[type="text"],
+textarea,
 input[type="url"],
 input[type="number"],
 input[type="time"],
@@ -1111,11 +1112,13 @@ select {
 }
 
 input[type="text"]::placeholder,
+textarea::placeholder,
 input[type="url"]::placeholder {
   color: var(--faint);
 }
 
 input[type="text"]:hover:not(:disabled),
+textarea:hover:not(:disabled),
 input[type="url"]:hover:not(:disabled),
 input[type="number"]:hover:not(:disabled),
 input[type="time"]:hover:not(:disabled),
@@ -1125,6 +1128,7 @@ select:hover:not(:disabled) {
 }
 
 input[type="text"]:focus,
+textarea:focus,
 input[type="url"]:focus,
 input[type="number"]:focus,
 input[type="time"]:focus,
@@ -1135,11 +1139,26 @@ select:focus {
 }
 
 input[type="text"]:disabled,
+textarea:disabled,
 input[type="url"]:disabled,
 input[type="number"]:disabled,
 input[type="time"]:disabled,
 select:disabled {
   opacity: 0.55;
+}
+
+textarea {
+  display: block;
+  min-height: 92px;
+  max-height: 320px;
+  resize: vertical;
+  font-family: var(--mono);
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+textarea:disabled {
+  resize: none;
 }
 
 select {
@@ -2568,6 +2587,45 @@ select option {
 
 .view-enter > .browse-panel {
   animation: viewEnter 0.42s var(--ease-out) both;
+}
+
+.browse-pending {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 12px 11px 14px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.browse-pending-icon {
+  display: grid;
+  flex: none;
+  color: var(--accent);
+}
+
+.browse-pending-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.browse-pending-title,
+.browse-pending-hint {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.browse-pending-title {
+  font-weight: 600;
+}
+
+.browse-pending-hint {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 0.88rem;
 }
 
 .browse-toolbar {

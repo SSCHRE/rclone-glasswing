@@ -1,5 +1,6 @@
 mod approvals;
 mod browse;
+mod explorer_menu;
 mod history;
 mod migrations;
 mod notify;
@@ -743,8 +744,9 @@ pub fn run() {
     prepare_linux_webview();
     let builder = tauri::Builder::default();
     #[cfg(not(debug_assertions))]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
         schedules::show_window(app);
+        explorer_menu::queue(app, explorer_menu::upload_paths(args));
     }));
     builder
         .plugin(tauri_plugin_autostart::init(
@@ -775,6 +777,8 @@ pub fn run() {
                 let handle = app.handle().clone();
                 window.on_window_event(move |event| schedules::on_window_event(&handle, event));
             }
+            notify::open_on_click(app.handle());
+            explorer_menu::start(app.handle());
             schedules::start(app.handle());
             updates::clean_up(app.handle());
             open_copy::clean_up();
@@ -841,6 +845,10 @@ pub fn run() {
             saved_jobs::delete_saved_job,
             settings::get_custom_titlebar,
             settings::set_custom_titlebar,
+            explorer_menu::get_explorer_menu,
+            explorer_menu::set_explorer_menu,
+            explorer_menu::dismiss_explorer_offer,
+            explorer_menu::take_explorer_uploads,
             settings::get_bwlimit,
             webhooks::get_webhooks,
             webhooks::set_webhooks,

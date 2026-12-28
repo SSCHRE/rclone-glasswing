@@ -1302,7 +1302,7 @@ dependencies = [
 
 [[package]]
 name = "glasswing"
-version = "0.5.5"
+version = "0.6.0"
 dependencies = [
  "chrono",
  "getrandom 0.4.4",
@@ -1317,6 +1317,7 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-single-instance",
  "ureq",
+ "winreg",
 ]
 
 [[package]]

@@ -28,6 +28,8 @@
   const MAX_STAGGER_INDEX = 14;
   const ERROR_LINE = /\b(ERROR|CRITICAL|FATAL)\b|\bfailed\b/i;
   const SIZE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
+  const IS_WINDOWS = navigator.userAgent.includes("Windows");
+  const PLAIN_ARG = IS_WINDOWS ? /^[\w@%+=:,./\\-]+$/ : /^[\w@%+=:,./-]+$/;
 
   let runs = [];
   let loadError = "";
@@ -321,7 +323,17 @@
   }
 
   function quoteArg(value) {
-    return /^[\w@%+=:,./\\-]+$/.test(value) ? value : `"${value.replace(/"/g, '\\"')}"`;
+    if (PLAIN_ARG.test(value)) {
+      return value;
+    }
+    if (!IS_WINDOWS) {
+      return `'${value.split("'").join("'\\''")}'`;
+    }
+    const escaped = value.replace(
+      /(\\*)("|$)/g,
+      (_match, slashes, quote) => slashes + slashes + (quote ? '\\"' : ""),
+    );
+    return `"${escaped}"`;
   }
 
   function rebuildCommand(run) {
@@ -333,7 +345,7 @@
       parts.push("--delete-excluded");
     }
     if (run.extraArgs) {
-      parts.push(run.extraArgs);
+      parts.push(run.extraArgs.trim().replace(/\s*[\r\n]\s*/g, " "));
     }
     return parts.join(" ");
   }
