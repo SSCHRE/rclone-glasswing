@@ -1307,35 +1307,36 @@ pub async fn cleanup_migration(
     blocking(move || cleanup(&app, &id)).await?
 }
 
+fn remove(app: &AppHandle, id: &str) -> Result<(), String> {
+    let Some(migration) = get(app, id) else {
+        return Ok(());
+    };
+    if crate::active_saved_job(app).as_deref() == Some(migration.job_id.as_str()) {
+        return Err("Stop the running copy first.".to_string());
+    }
+    if task_for(id).is_some() {
+        return Err("Wait for the check to finish, or cancel it first.".to_string());
+    }
+    saved_jobs::remove(app, &migration.job_id)?;
+    {
+        let _guard = LOCK.lock().unwrap();
+        let migrations: Vec<Migration> = read_all(app)
+            .into_iter()
+            .filter(|current| current.id != id)
+            .collect();
+        write_all(app, &migrations)?;
+    }
+    if let Ok((matched, combined)) = report_paths(app, id) {
+        let _ = std::fs::remove_file(matched);
+        let _ = std::fs::remove_file(combined);
+    }
+    changed(app);
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn remove_migration(app: AppHandle, id: String) -> Result<(), String> {
-    blocking(move || {
-        let Some(migration) = get(&app, &id) else {
-            return Ok(());
-        };
-        if crate::active_saved_job(&app).as_deref() == Some(migration.job_id.as_str()) {
-            return Err("Stop the running copy first.".to_string());
-        }
-        if task_for(&id).is_some() {
-            return Err("Wait for the check to finish, or cancel it first.".to_string());
-        }
-        saved_jobs::remove(&app, &migration.job_id)?;
-        {
-            let _guard = LOCK.lock().unwrap();
-            let migrations: Vec<Migration> = read_all(&app)
-                .into_iter()
-                .filter(|current| current.id != id)
-                .collect();
-            write_all(&app, &migrations)?;
-        }
-        if let Ok((matched, combined)) = report_paths(&app, &id) {
-            let _ = std::fs::remove_file(matched);
-            let _ = std::fs::remove_file(combined);
-        }
-        changed(&app);
-        Ok(())
-    })
-    .await?
+    blocking(move || remove(&app, &id)).await?
 }
 
 #[cfg(test)]
