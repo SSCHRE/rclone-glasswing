@@ -20,6 +20,11 @@
     actions: $("browse-actions"),
     across: $("browse-across"),
     context: $("browse-context"),
+    pending: $("browse-pending"),
+    pendingTitle: $("browse-pending-title"),
+    pendingHint: $("browse-pending-hint"),
+    pendingCancel: $("browse-pending-cancel"),
+    pendingGo: $("browse-pending-go"),
   };
 
   const state = {
@@ -31,6 +36,8 @@
     ratio: 0.5,
     sort: { by: "name", descending: false },
     dragging: false,
+    pending: [],
+    pendingBusy: false,
   };
   const panes = [];
   const fileDrop = { row: null };
@@ -196,6 +203,41 @@
     ui.selection.replaceChildren(strong, document.createTextNode(` · ${parts.join(" · ")}`));
   }
 
+  function renderPending(canUpload) {
+    const names = state.pending.map((path) => path.split(/[\\/]/).filter(Boolean).pop() || path);
+    ui.pending.classList.toggle("hidden", !names.length);
+    if (!names.length) {
+      return;
+    }
+    const more = names.length > 3 ? ` and ${names.length - 3} more` : "";
+    ui.pendingTitle.textContent = `${plural(names.length, "item")} from Explorer: ${names.slice(0, 3).join(", ")}${more}`;
+    ui.pendingTitle.title = state.pending.slice(0, 30).join("\n");
+    ui.pendingHint.textContent = canUpload
+      ? `Goes to ${active.path ? location(active.remote, active.path) : active.remote}. Open another folder first if you like.`
+      : "Open the folder it should go to, then click Upload here.";
+    ui.pendingGo.disabled = !canUpload || state.pendingBusy;
+    ui.pendingCancel.disabled = state.pendingBusy;
+  }
+
+  function queueUpload(paths) {
+    state.pending = [...new Set([...state.pending, ...paths])];
+    renderFooter();
+  }
+
+  async function uploadPending() {
+    const paths = [...state.pending];
+    state.pendingBusy = true;
+    renderFooter();
+    try {
+      if (await actions.upload(paths, { remote: active.remote, path: active.path })) {
+        state.pending = state.pending.filter((path) => !paths.includes(path));
+      }
+    } finally {
+      state.pendingBusy = false;
+      renderFooter();
+    }
+  }
+
   function renderFooter() {
     if (!active) {
       return;
@@ -212,6 +254,7 @@
       button.disabled = !states[button.dataset.action];
     }
     ui.uploadButton.disabled = !states["upload-files"];
+    renderPending(states["upload-files"]);
     ui.downloadLabel.textContent = active.selected.size > 1 ? `Download ${active.selected.size}` : "Download";
     const side = otherSide(active);
     for (const [action, label] of [["copy-across", "Copy"], ["move-across", "Move"]]) {
@@ -860,7 +903,13 @@
     }
   });
 
+  ui.pendingGo.addEventListener("click", () => void uploadPending());
+  ui.pendingCancel.addEventListener("click", () => {
+    state.pending = [];
+    renderFooter();
+  });
+
   bridge()?.onFileDrop(onFileDrop);
 
-  window.Browse = { show, hide, setRemotes, openRemote };
+  window.Browse = { show, hide, setRemotes, openRemote, queueUpload };
 })();

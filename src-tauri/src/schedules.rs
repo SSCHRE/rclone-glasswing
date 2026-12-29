@@ -578,7 +578,7 @@ fn hide_window(app: &AppHandle) {
 }
 
 pub fn started_hidden() -> bool {
-    std::env::args().any(|arg| arg == HIDDEN_ARG)
+    std::env::args_os().any(|arg| arg == HIDDEN_ARG)
 }
 
 pub fn mark_hidden() {

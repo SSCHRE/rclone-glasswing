@@ -269,18 +269,19 @@
   async function upload(paths, destination) {
     const localPaths = (paths || []).filter(Boolean);
     if (!localPaths.length || isBusyFor("upload")) {
-      return;
+      return false;
     }
     const items = await bridge().localItems(localPaths);
     const names = items.map((item) => item.name);
     if (!(await confirmPlacing(names, destination, { verb: "Upload" })) || isBusyFor("upload")) {
-      return;
+      return false;
     }
     begin("upload", {
       items,
       request: { kind: "upload", remote: destination.remote, path: destination.path, localPaths },
       changes: [{ ...destination, names }],
     });
+    return true;
   }
 
   async function pickAndUpload(destination, kind) {

@@ -340,6 +340,14 @@
     return `"${value.split('"').map(doubleEndSlashes).join('\\"')}"`;
   }
 
+  function joinLines(text) {
+    return text
+      .split(/[\r\n]/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .join(" ");
+  }
+
   function rebuildCommand(run) {
     const parts = ["rclone", run.operation, quoteArg(run.source), quoteArg(run.destination)];
     if (run.dryRun) {
@@ -349,7 +357,7 @@
       parts.push("--delete-excluded");
     }
     if (run.extraArgs) {
-      parts.push(run.extraArgs);
+      parts.push(joinLines(run.extraArgs));
     }
     return parts.join(" ");
   }

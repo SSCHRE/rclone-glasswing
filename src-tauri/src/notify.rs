@@ -1,7 +1,7 @@
 use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::NotificationExt;
 
-use crate::JobFinished;
+use crate::{schedules, JobFinished};
 
 fn is_in_front(app: &AppHandle) -> bool {
     app.get_webview_window("main").is_some_and(|window| {
@@ -23,6 +23,13 @@ fn label(name: Option<&str>, operation: &str) -> String {
             format!("{first}{} job", chars.as_str())
         }
     }
+}
+
+pub fn open_on_click(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = app
+        .notification()
+        .on_action(move |_| schedules::show_window(&handle));
 }
 
 pub fn job_finished(app: &AppHandle, name: Option<&str>, operation: &str, finished: &JobFinished) {

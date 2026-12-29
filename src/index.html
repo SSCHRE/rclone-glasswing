@@ -164,6 +164,12 @@
                 <span class="popover-label">Custom title bar</span>
                 <svg class="icon theme-option-check" aria-hidden="true"><use href="#i-check" /></svg>
               </label>
+              <label class="popover-check hidden" id="explorer-menu-row">
+                <input id="explorer-menu" type="checkbox" />
+                <svg class="icon" aria-hidden="true"><use href="#i-upload" /></svg>
+                <span class="popover-label">Upload from Explorer</span>
+                <svg class="icon theme-option-check" aria-hidden="true"><use href="#i-check" /></svg>
+              </label>
             </div>
             <button type="button" class="nav-item" id="appearance-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="appearance-popover">
               <svg class="icon"><use href="#i-contrast" /></svg>
@@ -296,8 +302,8 @@
                   <svg class="icon icon-sm chevron"><use href="#i-chevron-right" /></svg>
                 </summary>
                 <div class="collapsible-body">
-                  <input id="extra-flags" type="text" aria-label="Extra rclone flags" placeholder="--transfers 8 --exclude &quot;*.tmp&quot;" spellcheck="false" />
-                  <p class="field-help">Added to the rclone command as-is. Quote values that contain spaces.</p>
+                  <textarea id="extra-flags" rows="3" aria-label="Extra rclone flags" placeholder="--transfers 8&#10;--exclude &quot;*.tmp&quot;" spellcheck="false"></textarea>
+                  <p class="field-help">Added to the rclone command as-is, on one line or several. Quote values that contain spaces.</p>
                 </div>
               </details>
 
@@ -483,6 +489,15 @@
 
         <main class="view view-browse hidden" data-view-panel="browse" id="browse-view">
           <section class="panel browse-panel">
+            <div class="browse-pending hidden" id="browse-pending" role="status">
+              <span class="browse-pending-icon" aria-hidden="true"><svg class="icon"><use href="#i-upload" /></svg></span>
+              <div class="browse-pending-text">
+                <p class="browse-pending-title" id="browse-pending-title"></p>
+                <p class="browse-pending-hint" id="browse-pending-hint"></p>
+              </div>
+              <button type="button" class="btn btn-ghost" id="browse-pending-cancel">Cancel</button>
+              <button type="button" class="btn btn-run" id="browse-pending-go">Upload here</button>
+            </div>
             <div class="browse-panes" id="browse-panes">
               <div class="browse-divider hidden" id="browse-divider" role="separator" aria-orientation="vertical" aria-label="Resize the two sides" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50" tabindex="0" title="Drag to resize, double-click to reset"></div>
             </div>
@@ -1268,6 +1283,20 @@
       </form>
     </div>
 
+    <div id="explorer-offer" class="popup-root hidden" aria-hidden="true">
+      <div class="popup-backdrop" id="explorer-offer-backdrop"></div>
+      <div class="popup-drag" data-tauri-drag-region></div>
+      <div class="popup-card" role="dialog" aria-modal="true" aria-labelledby="explorer-offer-title" aria-describedby="explorer-offer-message">
+        <p id="explorer-offer-title" class="popup-title">Upload straight from Explorer?</p>
+        <p id="explorer-offer-message" class="popup-message">This adds <strong>Upload with Glasswing</strong> to the menu you get when you right-click files or folders. On Windows 11 it's under "Show more options". You can change it later under Appearance.</p>
+        <div class="update-actions">
+          <span class="update-actions-spacer"></span>
+          <button type="button" id="explorer-offer-no" class="btn btn-ghost">No thanks</button>
+          <button type="button" id="explorer-offer-yes" class="btn btn-run">Add it</button>
+        </div>
+      </div>
+    </div>
+
     <div id="update-dialog" class="popup-root hidden" aria-hidden="true">
       <div class="popup-backdrop" id="update-backdrop"></div>
       <div class="popup-drag" data-tauri-drag-region></div>
@@ -1357,5 +1386,6 @@
     <script src="job-schedule.js"></script>
     <script src="migration-wizard.js"></script>
     <script src="updates.js"></script>
+    <script src="explorer-menu.js"></script>
   </body>
 </html>
