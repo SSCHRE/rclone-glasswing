@@ -176,16 +176,18 @@ Rewrite from Electron to Rust/Tauri, adding the old features back one by one:
 - [x] Browse remotes (previews, upload, split screen, bookmarks, search…)
 - [x] Run/job history
 - [x] Themes
-- [ ] Cloud migration wizard
-- [ ] Scheduled jobs
+- [x] Cloud migration wizard
+- [x] Scheduled jobs
+- [x] Vault wizard (rclone crypt)
+- [x] Bandwidth limit
+- [x] Notifications and webhooks
+- [x] Upload from Explorer (Windows)
+- [x] Rclone self update + app self update
 - [ ] Storage overview
-- [ ] Vault wizard (rclone crypt)
 - [ ] Mount a remote
 - [ ] Rclone serve
 - [ ] Expired sign-in check
-- [ ] Bandwidth limit
-- [ ] Rclone self update + app self update
-- [ ] macOS and Linux builds
+- [ ] macOS build
 
 ## Screenshots
 
