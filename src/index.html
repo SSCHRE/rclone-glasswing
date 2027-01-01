@@ -61,6 +61,8 @@
         <symbol id="i-compare" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="16" rx="1.5"/><path d="M5.5 9h2M5.5 13h2M16.5 9h2"/></symbol>
         <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h5"/></symbol>
         <symbol id="i-ruler" viewBox="0 0 24 24"><rect x="2" y="8" width="20" height="8" rx="1.5"/><path d="M7 8v3M12 8v4M17 8v3"/></symbol>
+        <symbol id="i-drive" viewBox="0 0 24 24"><path d="M22 12H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><path d="M6 16h.01M10 16h.01"/></symbol>
+        <symbol id="i-share" viewBox="0 0 24 24"><path d="M2 8.8a15 15 0 0 1 20 0"/><path d="M5 12.5a10.5 10.5 0 0 1 14 0"/><path d="M8.5 16.2a5.2 5.2 0 0 1 7 0"/><path d="M12 20h.01"/></symbol>
         <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
         <symbol id="i-folder-plus" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/><path d="M12 10v6M9 13h6"/></symbol>
         <symbol id="i-source" viewBox="0 0 24 24"><path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5"/><path d="M9 12h11"/><path d="m16 8 4 4-4 4"/></symbol>
@@ -162,6 +164,12 @@
                 <input id="custom-titlebar" type="checkbox" checked />
                 <svg class="icon" aria-hidden="true"><use href="#i-titlebar" /></svg>
                 <span class="popover-label">Custom title bar</span>
+                <svg class="icon theme-option-check" aria-hidden="true"><use href="#i-check" /></svg>
+              </label>
+              <label class="popover-check" title="Checks a few seconds after Glasswing starts if your remotes still accept their sign-in">
+                <input id="sign-in-check" type="checkbox" checked />
+                <svg class="icon" aria-hidden="true"><use href="#i-key" /></svg>
+                <span class="popover-label">Check for expired sign-ins</span>
                 <svg class="icon theme-option-check" aria-hidden="true"><use href="#i-check" /></svg>
               </label>
               <label class="popover-check hidden" id="explorer-menu-row">
@@ -639,6 +647,122 @@
                 <button id="rm-confirm-delete" type="button" class="btn btn-danger-solid">Delete</button>
               </div>
               <p id="rm-detail-message" class="rm-message hidden" role="status"></p>
+              <p id="rm-sign-in-note" class="rm-message hidden" role="status"></p>
+
+              <section id="rm-mount" class="rm-use hidden" aria-labelledby="rm-mount-title">
+                <div class="rm-use-head">
+                  <span class="rm-use-icon" aria-hidden="true"><svg class="icon"><use href="#i-drive" /></svg></span>
+                  <div class="rm-use-titles">
+                    <h4 id="rm-mount-title">Mount as drive</h4>
+                    <p id="rm-mount-state" class="field-help" role="status"></p>
+                  </div>
+                </div>
+                <form id="rm-mount-form" class="rm-use-form" novalidate>
+                  <label id="rm-mount-letter-field" class="rm-field rm-use-short">
+                    <span class="field-label">Drive</span>
+                    <select id="rm-mount-letter"></select>
+                  </label>
+                  <div id="rm-mount-folder-field" class="rm-field rm-use-full hidden">
+                    <label class="field-label" for="rm-mount-folder">Folder</label>
+                    <div class="vault-row">
+                      <input id="rm-mount-folder" type="text" autocomplete="off" spellcheck="false" />
+                      <button id="rm-mount-pick" type="button" class="btn btn-ghost">Choose</button>
+                    </div>
+                  </div>
+                  <label class="rm-field rm-use-wide">
+                    <span class="field-label">File cache</span>
+                    <select id="rm-mount-cache">
+                      <option value="writes">Changes only (recommended)</option>
+                      <option value="full">Everything you open (best for video)</option>
+                      <option value="off">Off (some apps can't save)</option>
+                    </select>
+                  </label>
+                  <label class="compare-check rm-use-check">
+                    <input id="rm-mount-readonly" type="checkbox" />
+                    <span>Read-only</span>
+                  </label>
+                  <button id="rm-mount-go" type="submit" class="btn btn-run rm-use-go">Mount</button>
+                </form>
+                <div id="rm-mount-active" class="rm-use-active hidden">
+                  <p id="rm-mount-detail" class="field-help"></p>
+                  <button id="rm-mount-open" type="button" class="btn btn-ghost"><svg class="icon icon-sm" aria-hidden="true"><use href="#i-folder" /></svg><span>Open in Explorer</span></button>
+                  <button id="rm-mount-stop" type="button" class="btn btn-stop rm-use-stop">Unmount</button>
+                </div>
+                <div id="rm-mount-confirm" class="rm-confirm hidden" role="alert">
+                  <span id="rm-mount-confirm-text"></span>
+                  <button id="rm-mount-keep" type="button" class="btn btn-ghost">Wait</button>
+                  <button id="rm-mount-force" type="button" class="btn btn-danger-solid">Unmount anyway</button>
+                </div>
+                <div id="rm-mount-problem" class="rm-use-active hidden">
+                  <p id="rm-mount-problem-text" class="field-help"></p>
+                  <button id="rm-mount-winfsp" type="button" class="btn btn-ghost">Get WinFsp</button>
+                  <button id="rm-mount-again" type="button" class="btn btn-ghost">Check again</button>
+                </div>
+                <p id="rm-mount-message" class="rm-message hidden" role="alert"></p>
+              </section>
+
+              <details id="rm-share" class="rm-use hidden">
+                <summary class="rm-use-head">
+                  <span class="rm-use-icon" aria-hidden="true"><svg class="icon"><use href="#i-share" /></svg></span>
+                  <span class="rm-use-titles">
+                    <span class="rm-use-title">Share this remote</span>
+                    <span id="rm-share-state" class="field-help" role="status"></span>
+                  </span>
+                  <svg class="icon icon-sm chevron" aria-hidden="true"><use href="#i-chevron-right" /></svg>
+                </summary>
+                <ul id="rm-share-list" class="rm-share-list hidden"></ul>
+                <div id="rm-share-confirm" class="rm-confirm hidden" role="alert">
+                  <span id="rm-share-confirm-text"></span>
+                  <button id="rm-share-keep" type="button" class="btn btn-ghost">Wait</button>
+                  <button id="rm-share-force" type="button" class="btn btn-danger-solid">Stop anyway</button>
+                </div>
+                <form id="rm-share-form" class="rm-share-form" novalidate>
+                  <label class="rm-field rm-share-type">
+                    <span class="field-label">Type</span>
+                    <select id="rm-share-protocol"></select>
+                  </label>
+                  <label class="rm-field rm-share-port">
+                    <span class="field-label">Port</span>
+                    <input id="rm-share-port" type="text" inputmode="numeric" maxlength="5" autocomplete="off" />
+                  </label>
+                  <label class="rm-field rm-share-folder">
+                    <span class="field-label">Folder</span>
+                    <input id="rm-share-folder" type="text" placeholder="Whole remote" autocomplete="off" spellcheck="false" />
+                  </label>
+                  <label class="rm-field">
+                    <span class="field-label">Username</span>
+                    <input id="rm-share-user" type="text" autocomplete="off" spellcheck="false" />
+                  </label>
+                  <label class="rm-field">
+                    <span class="field-label">Password</span>
+                    <input id="rm-share-password" type="password" autocomplete="new-password" />
+                  </label>
+                  <label class="rm-field">
+                    <span class="field-label">File cache</span>
+                    <select id="rm-share-cache">
+                      <option value="off">Off</option>
+                      <option value="writes">Changes only</option>
+                      <option value="full">Everything opened</option>
+                    </select>
+                  </label>
+                  <div class="rm-share-checks">
+                    <label class="compare-check rm-use-check">
+                      <input id="rm-share-readonly" type="checkbox" checked />
+                      <span>Read-only</span>
+                    </label>
+                    <label class="compare-check rm-use-check">
+                      <input id="rm-share-network" type="checkbox" />
+                      <span>Other devices on my network can connect</span>
+                    </label>
+                  </div>
+                  <div class="rm-share-end">
+                    <p id="rm-share-hint" class="field-help rm-use-hint" role="status"></p>
+                    <button id="rm-share-go" type="submit" class="btn btn-run rm-use-go">Start sharing</button>
+                  </div>
+                </form>
+                <p id="rm-share-message" class="rm-message hidden" role="alert"></p>
+              </details>
+
               <p class="rm-section-label">Settings <span class="rm-section-hint">secrets are redacted</span></p>
               <pre id="rm-detail-config" class="rm-config"></pre>
             </div>
@@ -1257,7 +1381,7 @@
           </div>
         </div>
         <p id="limit-hint" class="limit-hint" aria-live="polite"></p>
-        <p class="limit-note">Counts for everything you start from now on. A job that's already running keeps its speed, and uploads and downloads pick it up at the next item. A job with its own <code>--bwlimit</code> flag uses that instead.</p>
+        <p class="limit-note">Counts for everything you start from now on. A job that's already running keeps its speed, and uploads and downloads pick it up at the next item. A job with its own <code>--bwlimit</code> flag uses that instead. Mounted drives and shares switch right away, but have to be started again to follow certain hours.</p>
         <div class="update-actions limit-actions">
           <button type="button" id="limit-remove" class="btn btn-ghost">Remove limit</button>
           <span class="update-actions-spacer"></span>
@@ -1326,6 +1450,44 @@
       </div>
     </div>
 
+    <div id="rclone-setup" class="popup-root hidden" aria-hidden="true">
+      <div class="popup-backdrop"></div>
+      <div class="popup-drag" data-tauri-drag-region></div>
+      <form id="rclone-setup-form" class="popup-card popup-card-update success" role="dialog" aria-modal="true" aria-labelledby="rclone-setup-title" aria-describedby="rclone-setup-text">
+        <p id="rclone-setup-title" class="popup-title"></p>
+        <p id="rclone-setup-text" class="update-text"></p>
+        <div id="rclone-setup-choices" class="setup-choices" role="radiogroup" aria-labelledby="rclone-setup-title">
+          <label class="setup-choice">
+            <input type="radio" name="rclone-setup-where" value="glasswing" checked />
+            <span class="theme-option-text">
+              <span class="theme-option-name">Only Glasswing</span>
+              <span class="theme-option-note">Nothing else on your computer changes.</span>
+            </span>
+          </label>
+          <label class="setup-choice">
+            <input type="radio" name="rclone-setup-where" value="path" />
+            <span class="theme-option-text">
+              <span class="theme-option-name">Glasswing and the terminal</span>
+              <span class="theme-option-note">Also adds rclone to your PATH, so you can use it in a terminal and in scripts.</span>
+            </span>
+          </label>
+        </div>
+        <div id="rclone-setup-progress" class="update-progress hidden">
+          <div id="rclone-setup-track" class="update-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Download progress">
+            <div id="rclone-setup-fill" class="update-fill"></div>
+          </div>
+          <p id="rclone-setup-progress-text" class="update-text"></p>
+        </div>
+        <p id="rclone-setup-error" class="update-text update-error hidden" role="alert"></p>
+        <button type="button" id="rclone-setup-page" class="update-link">Install it yourself</button>
+        <div class="update-actions">
+          <span class="update-actions-spacer"></span>
+          <button type="button" id="rclone-setup-cancel" class="btn btn-ghost">Not now</button>
+          <button type="submit" id="rclone-setup-go" class="btn btn-run">Install</button>
+        </div>
+      </form>
+    </div>
+
     <div id="run-detail-dialog" class="popup-root hidden" aria-hidden="true">
       <div class="popup-backdrop" data-run-detail-close></div>
       <div class="popup-drag" data-tauri-drag-region></div>
@@ -1369,6 +1531,9 @@
     <script src="run-history.js"></script>
     <script src="browse-common.js"></script>
     <script src="toast.js"></script>
+    <script src="rclone-setup.js"></script>
+    <script src="remote-mount.js"></script>
+    <script src="remote-share.js"></script>
     <script src="folder-sizes.js"></script>
     <script src="bookmarks.js"></script>
     <script src="transfer-panel.js"></script>
@@ -1380,6 +1545,7 @@
     <script src="browse-actions.js"></script>
     <script src="browse.js"></script>
     <script src="job-meters.js"></script>
+    <script src="sign-ins.js"></script>
     <script src="renderer.js"></script>
     <script src="speed-limit.js"></script>
     <script src="webhook-settings.js"></script>

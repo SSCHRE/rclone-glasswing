@@ -246,6 +246,7 @@ async function loadRemotes({ showFeedback = false } = {}) {
     remotes = await window.rcloneGui.listRemotes();
     fillRemotePicker();
     window.Browse?.setRemotes(remotes);
+    window.SignIns?.setRemotes(remotes);
     const countLabel = `${remotes.length} remote${remotes.length === 1 ? "" : "s"}`;
     if (showFeedback) {
       showPopup({ title: "Remotes reloaded", message: `Loaded ${countLabel}.`, type: "success" });
@@ -568,15 +569,19 @@ document.getElementById("insert-remote-source").addEventListener("click", () => 
 document.getElementById("insert-remote-dest").addEventListener("click", () => insertRemote(elements.destination));
 
 elements.refreshRemotes.addEventListener("click", () => loadRemotes({ showFeedback: true }));
-document.getElementById("manage-remotes").addEventListener("click", () => {
+
+function openRemoteManager(name = null) {
   window.RemoteManager?.open({
+    name,
     onChanged: () => loadRemotes(),
     onBrowse: (name) => {
       window.Browse?.openRemote(name);
       showView("browse");
     },
   });
-});
+}
+
+document.getElementById("manage-remotes").addEventListener("click", () => openRemoteManager());
 elements.popupClose.addEventListener("click", hidePopup);
 elements.popupRoot.querySelector("[data-popup-close]").addEventListener("click", hidePopup);
 
@@ -1170,13 +1175,29 @@ async function init() {
     return;
   }
 
+  elements.appVersion.textContent = `v${await window.rcloneGui.getAppVersion()}`;
+  await connectRclone();
+}
+
+async function connectRclone() {
   try {
-    elements.appVersion.textContent = `v${await window.rcloneGui.getAppVersion()}`;
     elements.version.textContent = await window.rcloneGui.getRcloneVersion();
-  } catch {
-    elements.version.textContent = "rclone not found";
-    setStatus("Install rclone and make sure it's on your PATH.", "error");
+  } catch (error) {
     elements.runJob.disabled = true;
+    if (await window.rcloneGui.isRcloneMissing()) {
+      elements.version.textContent = "rclone not found";
+      elements.version.title = "Install rclone";
+      setStatus("Glasswing needs rclone. Click “rclone not found” at the top left to install it.", "error");
+      window.RcloneSetup.start(() => {
+        elements.version.title = "Check for rclone updates";
+        elements.runJob.disabled = activeJobId !== null;
+        setStatus("");
+        void connectRclone();
+      });
+    } else {
+      elements.version.textContent = "rclone isn't working";
+      setStatus(`rclone didn't start: ${error.message}`, "error");
+    }
     return;
   }
 

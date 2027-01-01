@@ -576,6 +576,7 @@
       try {
         const listing = await bridge().listDir(id, remote, path);
         cache.set(remote, listing.path, listing.entries);
+        window.SignIns.markOk(remote);
         if (listing.path !== path) {
           cache.drop(remote, path);
         }
@@ -593,6 +594,7 @@
         if (token !== this.token) {
           return;
         }
+        window.SignIns.recheck(remote);
         cache.drop(remote, path);
         this.entries = [];
         this.rows = [];

@@ -23,6 +23,7 @@
     detailType: $("rm-detail-type"),
     detailConfig: $("rm-detail-config"),
     detailMessage: $("rm-detail-message"),
+    signInNote: $("rm-sign-in-note"),
     reconnectBtn: $("rm-reconnect"),
     deleteBtn: $("rm-delete"),
     confirm: $("rm-confirm"),
@@ -73,6 +74,55 @@
     node.classList.add(className);
   }
 
+  function hideUses() {
+    window.RemoteMount.hide();
+    window.RemoteShare.hide();
+  }
+
+  function useBadges(name) {
+    return [window.RemoteMount.badge(name), window.RemoteShare.badge(name)].filter(Boolean).map((use) => {
+      const badge = document.createElement("span");
+      badge.className = "rm-use-badge";
+      badge.title = use.title;
+      badge.textContent = use.text || "";
+      if (use.icon) {
+        badge.append(window.BrowseKit.icon(use.icon, "icon icon-sm"));
+      }
+      return badge;
+    });
+  }
+
+  function signInBadge(name) {
+    const signIn = window.SignIns.get(name);
+    const text = { expired: signIn?.oauth ? "Expired" : "Rejected", unreachable: "Offline" }[signIn?.state];
+    if (!text) {
+      return [];
+    }
+    const badge = document.createElement("span");
+    badge.className = `rm-use-badge is-${signIn.state}`;
+    badge.title = signIn.message;
+    badge.textContent = text;
+    return [badge];
+  }
+
+  function signInNote(name) {
+    const { state, oauth, message } = window.SignIns.get(name) || {};
+    if (state === "expired") {
+      return oauth
+        ? `The sign-in for ${name} has expired. Click Reconnect to use it again.`
+        : `${name} didn't accept its key or password. Change it with the rclone config wizard, or delete the remote and add it again.`;
+    }
+    if (state === "unreachable") {
+      return `Couldn't reach ${name} the last time it was checked. Check your connection.`;
+    }
+    return state === "error" ? `The last check of ${name} gave an error: ${message}` : "";
+  }
+
+  function renderSignInNote() {
+    const expired = window.SignIns.get(selected)?.state === "expired";
+    showMessage(ui.signInNote, selected ? signInNote(selected) : "", expired ? "is-warning" : "");
+  }
+
   function showPanel(mode) {
     ui.panelEmpty.classList.toggle("hidden", mode !== "empty");
     ui.panelDetail.classList.toggle("hidden", mode !== "detail");
@@ -80,6 +130,9 @@
     ui.panelVault.classList.toggle("hidden", mode !== "vault");
     if (mode !== "vault") {
       window.VaultWizard.reset();
+    }
+    if (mode !== "detail") {
+      hideUses();
     }
     const panel = { empty: ui.panelEmpty, detail: ui.panelDetail, add: ui.panelAdd, vault: ui.panelVault }[mode];
     restart(panel, "is-entering");
@@ -135,7 +188,7 @@
       type.className = "rm-type-badge";
       type.textContent = entry.type;
 
-      button.append(avatar, name, type);
+      button.append(avatar, name, ...signInBadge(entry.name), ...useBadges(entry.name), type);
       button.addEventListener("click", () => {
         if (!busy) {
           void selectRemote(entry.name);
@@ -169,6 +222,7 @@
     renderList();
     hideConfirm();
     showMessage(ui.detailMessage, "");
+    renderSignInNote();
     if (animate || ui.panelDetail.classList.contains("hidden")) {
       showPanel("detail");
     }
@@ -178,6 +232,8 @@
     ui.detailName.textContent = name;
     ui.detailType.textContent = entry?.type || "unknown";
     ui.reconnectBtn.classList.toggle("hidden", !usesOAuth(providerByName(entry?.type)));
+    window.RemoteMount.show(name);
+    window.RemoteShare.show(name);
     ui.detailConfig.textContent = "Loading settings…";
     ui.detailConfig.classList.add("is-loading");
 
@@ -225,6 +281,7 @@
     showMessage(ui.detailMessage, `Finish signing in to ${name} in your browser…`, "is-info");
     try {
       await window.rcloneGui.reconnectRemote(name);
+      window.SignIns.reconnected(name);
       await selectRemote(name, { animate: false });
       showMessage(ui.detailMessage, `Reconnected ${name}.`, "is-success");
     } catch (error) {
@@ -553,12 +610,20 @@
     }
   }
 
-  async function open({ onChanged: changed, onBrowse: browse } = {}) {
+  async function open({ name = null, onChanged: changed, onBrowse: browse } = {}) {
+    if (isOpen()) {
+      if (name && !busy) {
+        await selectRemote(name);
+      }
+      return;
+    }
     onChanged = changed || null;
     onBrowse = browse || null;
     selected = null;
     ui.root.classList.remove("hidden");
     ui.root.setAttribute("aria-hidden", "false");
+    void window.RemoteMount.load();
+    void window.RemoteShare.load();
     restart(ui.card, "is-opening");
     restart(ui.list, "is-entering");
     showPanel("empty");
@@ -575,6 +640,9 @@
       ]);
       ui.configPath.textContent = path;
       ui.configPath.title = path;
+      if (entries.some((entry) => entry.name === name)) {
+        void selectRemote(name);
+      }
     } catch (error) {
       ui.configPath.textContent = error.message || "Couldn't load the rclone config.";
     } finally {
@@ -587,6 +655,7 @@
     ui.root.setAttribute("aria-hidden", "true");
     selected = null;
     hideConfirm();
+    hideUses();
     window.VaultWizard.reset();
   }
 
@@ -644,6 +713,17 @@
       }
     });
   }
+  document.addEventListener("remote-use-changed", () => {
+    if (isOpen()) {
+      renderList();
+    }
+  });
+  document.addEventListener("sign-ins-changed", () => {
+    if (isOpen()) {
+      renderList();
+      renderSignInNote();
+    }
+  });
   document.addEventListener("keydown", (event) => {
     const popupOpen = !document.getElementById("popup-root").classList.contains("hidden");
     if (event.key === "Escape" && isOpen() && !popupOpen && !busy) {
