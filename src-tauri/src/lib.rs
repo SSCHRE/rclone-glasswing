@@ -3,19 +3,26 @@ mod browse;
 mod explorer_menu;
 mod history;
 mod migrations;
+mod mounts;
 mod notify;
 mod open_copy;
 mod preview;
+mod rclone;
 mod remotes;
 mod saved_jobs;
 mod scans;
 mod schedules;
+mod serves;
 mod settings;
+mod sign_ins;
 mod updates;
+mod user_path;
 mod vaults;
 mod webhooks;
 mod window_state;
+mod workers;
 
+use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Read};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -299,50 +306,8 @@ struct StopResult {
     stopped: bool,
 }
 
-#[cfg(unix)]
-fn rclone_program() -> std::ffi::OsString {
-    use std::path::PathBuf;
-    use std::sync::OnceLock;
-    static PROGRAM: OnceLock<std::ffi::OsString> = OnceLock::new();
-    PROGRAM
-        .get_or_init(|| {
-            let on_path = std::env::var_os("PATH").is_some_and(|path| {
-                std::env::split_paths(&path).any(|dir| dir.join("rclone").is_file())
-            });
-            if on_path {
-                return "rclone".into();
-            }
-            let home = std::env::var_os("HOME").map(PathBuf::from);
-            let mut candidates: Vec<PathBuf> = Vec::new();
-            if let Some(home) = home {
-                candidates.push(home.join(".local/bin/rclone"));
-                candidates.push(home.join("bin/rclone"));
-            }
-            for dir in [
-                "/usr/local/bin",
-                "/usr/bin",
-                "/snap/bin",
-                "/opt/homebrew/bin",
-                "/home/linuxbrew/.linuxbrew/bin",
-            ] {
-                candidates.push(PathBuf::from(dir).join("rclone"));
-            }
-            candidates
-                .into_iter()
-                .find(|candidate| candidate.is_file())
-                .map(PathBuf::into_os_string)
-                .unwrap_or_else(|| "rclone".into())
-        })
-        .clone()
-}
-
-#[cfg(not(unix))]
-fn rclone_program() -> std::ffi::OsString {
-    "rclone".into()
-}
-
-pub(crate) fn rclone_command() -> Command {
-    let mut command = Command::new(rclone_program());
+pub(crate) fn quiet_command(program: impl AsRef<OsStr>) -> Command {
+    let mut command = Command::new(program);
     command.stdin(Stdio::null());
     #[cfg(windows)]
     {
@@ -353,9 +318,13 @@ pub(crate) fn rclone_command() -> Command {
     command
 }
 
+pub(crate) fn rclone_command() -> Command {
+    quiet_command(rclone::program())
+}
+
 pub(crate) fn spawn_error(error: std::io::Error) -> String {
     if error.kind() == std::io::ErrorKind::NotFound {
-        "rclone was not found on PATH.".to_string()
+        "rclone was not found.".to_string()
     } else {
         format!("Failed to start rclone: {error}")
     }
@@ -740,6 +709,9 @@ fn prepare_linux_webview() {
 }
 
 pub fn run() {
+    if user_path::remove_requested() {
+        return;
+    }
     #[cfg(target_os = "linux")]
     prepare_linux_webview();
     let builder = tauri::Builder::default();
@@ -762,7 +734,10 @@ pub fn run() {
         .manage(scans::ScanState::default())
         .manage(open_copy::OpenState::default())
         .manage(updates::UpdateState::default())
+        .manage(workers::Pool::<mounts::Mount>::default())
+        .manage(workers::Pool::<serves::Share>::default())
         .setup(|app| {
+            rclone::init(app.handle());
             if let Some(window) = app.get_webview_window("main") {
                 let version = app.package_info().version.to_string();
                 let _ = window.set_title(&format!("Glasswing v{version}"));
@@ -838,6 +813,18 @@ pub fn run() {
             remotes::authorize_provider,
             remotes::reconnect_remote,
             remotes::open_rclone_config,
+            sign_ins::get_sign_in_check,
+            sign_ins::set_sign_in_check,
+            sign_ins::list_sign_ins,
+            sign_ins::check_sign_in,
+            mounts::get_drives,
+            mounts::mount_remote,
+            mounts::unmount_remote,
+            mounts::open_winfsp_page,
+            serves::get_shares,
+            serves::start_share,
+            serves::stop_share,
+            serves::open_share,
             saved_jobs::list_saved_jobs,
             saved_jobs::save_job,
             saved_jobs::update_saved_job,
@@ -867,6 +854,10 @@ pub fn run() {
             updates::open_release_page,
             updates::check_rclone_update,
             updates::update_rclone,
+            rclone::is_rclone_missing,
+            rclone::install_rclone,
+            rclone::cancel_rclone_install,
+            rclone::open_rclone_page,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Glasswing")
@@ -876,6 +867,7 @@ pub fn run() {
                 browse::cancel_active(&app.state::<browse::TransferState>());
                 app.state::<preview::PreviewState>().stop();
                 app.state::<scans::ScanState>().cancel_all();
+                workers::stop_all(app);
             }
         });
 }

@@ -1,6 +1,6 @@
 [package]
 name = "glasswing"
-version = "0.6.0"
+version = "0.6.5"
 description = "Glasswing — a Tauri based Rclone GUI with a live job dashboard and modern UI."
 license = "MIT"
 edition = "2021"
@@ -23,6 +23,7 @@ serde_json = "1"
 sha2 = "0.11"
 getrandom = "0.4"
 sevenz-rust2 = { version = "0.30.0", default-features = false }
+zip = { version = "7", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
 
@@ -32,6 +33,14 @@ tauri-plugin-single-instance = "2"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 [profile.release]
 codegen-units = 1

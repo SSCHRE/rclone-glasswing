@@ -91,7 +91,7 @@ pub(crate) fn store(app: &AppHandle, key: &str, value: Value) -> Result<(), Stri
     std::fs::rename(&temp, &path).map_err(failed)
 }
 
-fn load_bwlimit(app: &AppHandle) -> String {
+pub(crate) fn load_bwlimit(app: &AppHandle) -> String {
     load(app, BWLIMIT)
         .as_ref()
         .and_then(Value::as_str)
@@ -141,6 +141,7 @@ pub fn set_bwlimit(app: AppHandle, value: String) -> Result<String, String> {
         return Err("That isn't a valid speed limit.".to_string());
     }
     store(&app, BWLIMIT, Value::String(value.clone()))?;
+    crate::workers::follow_limit(&app);
     Ok(value)
 }
 

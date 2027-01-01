@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
@@ -13,7 +14,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_notification::NotificationExt;
 
 use crate::saved_jobs::{self, SavedJob};
-use crate::settings;
+use crate::{settings, workers};
 
 const HOUR_MS: u64 = 60 * 60 * 1000;
 const MAX_INTERVAL_HOURS: u32 = 168;
@@ -23,6 +24,7 @@ const GRACE_MS: u64 = 5 * 60 * 1000;
 const TRAY_ID: &str = "glasswing";
 const RUN_IN_BACKGROUND: &str = "runInBackground";
 const TRAY_HINT_SHOWN: &str = "trayHintShown";
+const DRIVES_HINT_SHOWN: &str = "drivesHintShown";
 const SCHEDULER_STARTED: &str = "schedulerStarted";
 const DAY_NAMES: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 pub const HIDDEN_ARG: &str = "--hidden";
@@ -35,6 +37,7 @@ struct Queued {
 static QUEUE: Mutex<VecDeque<Queued>> = Mutex::new(VecDeque::new());
 static REVEALED: Mutex<bool> = Mutex::new(true);
 static QUITTING: Mutex<bool> = Mutex::new(false);
+static ASKING: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -448,7 +451,7 @@ fn run_in_background(app: &AppHandle) -> bool {
 }
 
 fn keep_running(app: &AppHandle) -> bool {
-    run_in_background(app) && !scheduled_jobs(app).is_empty()
+    run_in_background(app) && (workers::any_running(app) || !scheduled_jobs(app).is_empty())
 }
 
 fn can_open_at_login() -> bool {
@@ -490,6 +493,10 @@ fn next_label(app: &AppHandle) -> String {
 
 pub fn refresh(app: &AppHandle) {
     let _ = app.emit("schedules-changed", ());
+    refresh_tray(app);
+}
+
+pub fn refresh_tray(app: &AppHandle) {
     let app_for_tray = app.clone();
     let _ = app.run_on_main_thread(move || update_tray(&app_for_tray));
 }
@@ -504,7 +511,13 @@ fn update_tray(app: &AppHandle) {
     let Ok(menu) = tray_menu(app, &label) else {
         return;
     };
-    let tooltip: String = format!("Glasswing\n{label}").chars().take(127).collect();
+    let active = workers::summary(app)
+        .map(|summary| format!("\n{summary}"))
+        .unwrap_or_default();
+    let tooltip: String = format!("Glasswing{active}\n{label}")
+        .chars()
+        .take(127)
+        .collect();
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_menu(Some(menu));
         let _ = tray.set_tooltip(Some(&tooltip));
@@ -541,12 +554,14 @@ fn tray_menu(app: &AppHandle, label: &str) -> tauri::Result<Menu<Wry>> {
         .enabled(false)
         .build(app)?;
     let quit = MenuItemBuilder::with_id("tray-quit", "Quit Glasswing").build(app)?;
-    MenuBuilder::new(app)
-        .item(&open)
-        .item(&next)
-        .separator()
-        .item(&quit)
-        .build()
+    let mut menu = MenuBuilder::new(app).item(&open).item(&next);
+    if let Some(summary) = workers::summary(app) {
+        let active = MenuItemBuilder::with_id("tray-active", summary)
+            .enabled(false)
+            .build(app)?;
+        menu = menu.item(&active);
+    }
+    menu.separator().item(&quit).build()
 }
 
 pub fn show_window(app: &AppHandle) {
@@ -566,14 +581,21 @@ fn hide_window(app: &AppHandle) {
         let _ = window.hide();
     }
     update_tray(app);
-    if settings::load(app, TRAY_HINT_SHOWN).is_none() {
+    let (hint, what) = if workers::any_running(app) {
+        (DRIVES_HINT_SHOWN, "Your mounted drives and shares stay on")
+    } else {
+        (TRAY_HINT_SHOWN, "Your scheduled jobs keep running")
+    };
+    if settings::load(app, hint).is_none() {
         let _ = app
             .notification()
             .builder()
             .title("Glasswing is still running")
-            .body("Your scheduled jobs keep running in the background. Right-click the tray icon to quit.")
+            .body(format!(
+                "{what} in the background. Right-click the tray icon to quit."
+            ))
             .show();
-        let _ = settings::store(app, TRAY_HINT_SHOWN, Value::Bool(true));
+        let _ = settings::store(app, hint, Value::Bool(true));
     }
 }
 
@@ -587,36 +609,84 @@ pub fn mark_hidden() {
 
 pub fn on_window_event(app: &AppHandle, event: &WindowEvent) {
     if let WindowEvent::CloseRequested { api, .. } = event {
-        if !*QUITTING.lock().unwrap() && keep_running(app) {
+        if *QUITTING.lock().unwrap() {
+            return;
+        }
+        if keep_running(app) {
             api.prevent_close();
             hide_window(app);
+        } else if workers::any_running(app) {
+            api.prevent_close();
+            quit(app);
         }
     }
 }
 
-fn quit(app: &AppHandle) {
-    let Some(name) = crate::running_job_label(app) else {
-        exit(app);
-        return;
-    };
-    let app = app.clone();
-    app.dialog()
-        .message("Quitting Glasswing stops the job. Files that were already transferred stay where they are.")
-        .title(format!("{name} is still running"))
-        .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancelCustom(
-            "Stop job and quit".to_string(),
-            "Keep running".to_string(),
-        ))
-        .show(move |confirmed| {
-            if confirmed {
-                exit(&app);
-            }
+#[derive(Debug, PartialEq)]
+struct QuitWarning {
+    title: String,
+    message: &'static str,
+    quit: &'static str,
+}
+
+fn quit_warning(job: Option<String>, uploads: u64) -> Option<QuitWarning> {
+    if let Some(name) = job {
+        return Some(QuitWarning {
+            title: format!("{name} is still running"),
+            message: "Quitting Glasswing stops the job. Files that were already transferred stay where they are.",
+            quit: "Stop job and quit",
         });
+    }
+    (uploads > 0).then(|| QuitWarning {
+        title: if uploads == 1 {
+            "1 file is still uploading".to_string()
+        } else {
+            format!("{uploads} files are still uploading")
+        },
+        message: "Quitting Glasswing unmounts your drives and stops your shares. Uploads that aren't finished stay on this computer and continue the next time you start the same drive or share.",
+        quit: "Quit anyway",
+    })
+}
+
+fn quit(app: &AppHandle) {
+    if ASKING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    thread::spawn(move || {
+        let uploads = workers::pending_uploads(&app);
+        let Some(warning) = quit_warning(crate::running_job_label(&app), uploads) else {
+            exit(&app);
+            return;
+        };
+        app.clone()
+            .dialog()
+            .message(warning.message)
+            .title(warning.title)
+            .kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                warning.quit.to_string(),
+                "Keep running".to_string(),
+            ))
+            .show(move |confirmed| {
+                if confirmed {
+                    thread::spawn(move || exit(&app));
+                } else {
+                    ASKING.store(false, Ordering::SeqCst);
+                }
+            });
+    });
 }
 
 fn exit(app: &AppHandle) {
     *QUITTING.lock().unwrap() = true;
+    if workers::any_running(app) {
+        if let Some(window) = app.get_webview_window("main") {
+            crate::window_state::persist(&window);
+            let _ = window.hide();
+        }
+        workers::stop_all(app);
+    }
     app.exit(0);
 }
 
@@ -691,6 +761,23 @@ mod tests {
             .earliest()
             .unwrap()
             .timestamp_millis() as u64
+    }
+
+    #[test]
+    fn quitting_asks_when_something_would_stop() {
+        assert_eq!(quit_warning(None, 0), None);
+        let title = |job: Option<&str>, uploads| {
+            quit_warning(job.map(str::to_string), uploads).map(|warning| warning.title)
+        };
+        assert_eq!(
+            title(Some("A job"), 3).as_deref(),
+            Some("A job is still running")
+        );
+        assert_eq!(title(None, 1).as_deref(), Some("1 file is still uploading"));
+        assert_eq!(
+            title(None, 3).as_deref(),
+            Some("3 files are still uploading")
+        );
     }
 
     #[test]

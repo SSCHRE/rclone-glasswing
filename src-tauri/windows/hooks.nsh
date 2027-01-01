@@ -5,6 +5,13 @@
   ${EndIf}
 !macroend
 
+!macro NSIS_HOOK_PREUNINSTALL
+  ${If} $DeleteAppDataCheckboxState = 1
+  ${AndIf} $UpdateMode <> 1
+    ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" "--remove-from-path=$LOCALAPPDATA\${BUNDLEID}\rclone"'
+  ${EndIf}
+!macroend
+
 !macro NSIS_HOOK_POSTUNINSTALL
   ${If} $UpdateMode <> 1
     !insertmacro GLASSWING_REMOVE_EXPLORER_ENTRY "Software\Classes\*\shell\GlasswingUpload"

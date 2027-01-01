@@ -58,7 +58,7 @@ impl InstallKind {
 }
 
 #[derive(Clone, Debug, Deserialize)]
-struct Asset {
+pub struct Asset {
     name: String,
     #[serde(default)]
     size: u64,
@@ -68,7 +68,7 @@ struct Asset {
 }
 
 #[derive(Clone, Debug, Deserialize)]
-struct Release {
+pub struct Release {
     tag_name: String,
     #[serde(default)]
     published_at: Option<String>,
@@ -82,13 +82,16 @@ impl Release {
     }
 
     fn verified_asset(&self, kind: InstallKind) -> Option<(&Asset, String)> {
-        let suffix = kind.asset_suffix()?;
+        self.asset_ending_with(kind.asset_suffix()?, RELEASES_PAGE)
+    }
+
+    pub fn asset_ending_with(&self, suffix: &str, page: &str) -> Option<(&Asset, String)> {
         let asset = self
             .assets
             .iter()
             .find(|asset| asset.name.to_lowercase().ends_with(suffix))?;
         let digest = parse_digest(asset.digest.as_deref())?;
-        is_release_download(&asset.browser_download_url).then_some((asset, digest))
+        is_release_download(&asset.browser_download_url, page).then_some((asset, digest))
     }
 }
 
@@ -106,10 +109,10 @@ pub struct UpdateState {
     busy: AtomicBool,
 }
 
-struct BusyGuard<'a>(&'a AtomicBool);
+pub struct BusyGuard<'a>(&'a AtomicBool);
 
 impl<'a> BusyGuard<'a> {
-    fn claim(flag: &'a AtomicBool) -> Result<Self, String> {
+    pub fn claim(flag: &'a AtomicBool) -> Result<Self, String> {
         if flag.swap(true, Ordering::SeqCst) {
             Err("An update is already in progress.".to_string())
         } else {
@@ -137,7 +140,7 @@ pub struct UpdateInfo {
 }
 
 #[derive(Clone, Serialize)]
-struct UpdateProgress {
+pub struct UpdateProgress {
     transferred: u64,
     total: u64,
     speed: f64,
@@ -182,8 +185,8 @@ fn parse_digest(digest: Option<&str>) -> Option<String> {
     (hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit())).then(|| hex.to_string())
 }
 
-fn is_release_download(url: &str) -> bool {
-    url.strip_prefix(RELEASES_PAGE)
+fn is_release_download(url: &str, page: &str) -> bool {
+    url.strip_prefix(page)
         .is_some_and(|rest| rest.starts_with("/download/") && !rest.contains(".."))
 }
 
@@ -296,6 +299,7 @@ fn agent(body_timeout: Duration) -> ureq::Agent {
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_recv_response(Some(Duration::from_secs(30)))
         .timeout_recv_body(Some(body_timeout))
+        .timeout_per_read(Some(Duration::from_secs(30)))
         .build()
         .into()
 }
@@ -309,9 +313,9 @@ fn check_status(status: u16) -> Result<(), String> {
     }
 }
 
-fn fetch_latest() -> Result<Release, String> {
+pub fn fetch_release(api: &str) -> Result<Release, String> {
     let mut response = agent(Duration::from_secs(30))
-        .get(LATEST_API)
+        .get(api)
         .header("Accept", "application/vnd.github+json")
         .call()
         .map_err(|_| OFFLINE)?;
@@ -330,21 +334,21 @@ fn update_dir(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|error| error.to_string())
 }
 
-fn write_error(error: std::io::Error) -> String {
+pub fn write_error(error: std::io::Error) -> String {
     if error.kind() == std::io::ErrorKind::PermissionDenied {
-        "Couldn't write the update to disk, access was denied.".to_string()
+        "Couldn't write the download to disk, access was denied.".to_string()
     } else if matches!(error.raw_os_error(), Some(28 | 112)) {
-        "There isn't enough free disk space for the update.".to_string()
+        "There isn't enough free disk space for the download.".to_string()
     } else {
-        format!("Couldn't write the update to disk: {error}")
+        format!("Couldn't write the download to disk: {error}")
     }
 }
 
-fn download_to(
+pub fn download_to(
     asset: &Asset,
     sha256: &str,
     dest: &Path,
-    mut progress: impl FnMut(UpdateProgress),
+    mut progress: impl FnMut(UpdateProgress) -> Result<(), String>,
 ) -> Result<(), String> {
     let response = agent(Duration::from_secs(30 * 60))
         .get(&asset.browser_download_url)
@@ -359,6 +363,11 @@ fn download_to(
     let mut transferred = 0u64;
     let started = Instant::now();
     let mut reported = started;
+    let status = |transferred: u64| UpdateProgress {
+        transferred,
+        total: asset.size,
+        speed: transferred as f64 / started.elapsed().as_secs_f64().max(0.001),
+    };
     loop {
         let read = reader
             .read(&mut buffer)
@@ -374,13 +383,10 @@ fn download_to(
         file.write_all(&buffer[..read]).map_err(write_error)?;
         if reported.elapsed() >= Duration::from_millis(100) {
             reported = Instant::now();
-            progress(UpdateProgress {
-                transferred,
-                total: asset.size,
-                speed: transferred as f64 / started.elapsed().as_secs_f64().max(0.001),
-            });
+            progress(status(transferred))?;
         }
     }
+    progress(status(transferred))?;
     file.sync_all().map_err(write_error)?;
     if to_hex(&hasher.finalize()) != sha256 {
         return Err("The download didn't match its checksum, so it was thrown away.".into());
@@ -393,6 +399,10 @@ fn ensure_idle(app: &AppHandle, what: &str) -> Result<(), String> {
         "job"
     } else if app.state::<browse::TransferState>().is_active() {
         "transfer"
+    } else if crate::workers::any_running(app) {
+        return Err(format!(
+            "Unmount your drives and stop your shares before updating {what}."
+        ));
     } else {
         return Ok(());
     };
@@ -511,7 +521,7 @@ fn run_install(done: &Downloaded) -> Result<(), String> {
     }
 }
 
-async fn blocking<T: Send + 'static>(
+pub async fn blocking<T: Send + 'static>(
     task: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(task)
@@ -545,7 +555,7 @@ pub fn clean_up(app: &AppHandle) {
 #[tauri::command]
 pub async fn check_app_update(app: AppHandle) -> Result<UpdateInfo, String> {
     blocking(move || {
-        let release = fetch_latest()?;
+        let release = fetch_release(LATEST_API)?;
         let current = app.package_info().version.to_string();
         let latest = release.version().to_string();
         let available = is_newer(&latest, &current);
@@ -583,7 +593,7 @@ pub async fn download_app_update(app: AppHandle) -> Result<String, String> {
 fn download_update(app: &AppHandle) -> Result<String, String> {
     let state = app.state::<UpdateState>();
     let _guard = BusyGuard::claim(&state.busy)?;
-    let release = fetch_latest()?;
+    let release = fetch_release(LATEST_API)?;
     let version = release.version().to_string();
     if !is_newer(&version, &app.package_info().version.to_string()) {
         return Err("You're already on the latest version.".to_string());
@@ -610,6 +620,7 @@ fn download_update(app: &AppHandle) -> Result<String, String> {
     };
     let result = download_to(asset, &sha256, &path, |progress| {
         let _ = app.emit("app-update-progress", progress);
+        Ok(())
     });
     if let Err(message) = result {
         let _ = fs::remove_file(&path);
@@ -655,6 +666,10 @@ pub fn open_release_page(version: String) -> Result<(), String> {
     } else {
         format!("{RELEASES_PAGE}/latest")
     };
+    open_in_browser(&url)
+}
+
+pub fn open_in_browser(url: &str) -> Result<(), String> {
     let (program, args): (&str, &[&str]) = if cfg!(windows) {
         ("rundll32", &["url.dll,FileProtocolHandler"])
     } else if cfg!(target_os = "macos") {
@@ -789,7 +804,8 @@ mod tests {
         assert!(install_problem(InstallKind::Nsis, &release).is_some());
         assert!(parse_digest(Some("sha256:abc")).is_none());
         assert!(!is_release_download(
-            "https://github.com/other/app/releases/download/v1/x.exe"
+            "https://github.com/other/app/releases/download/v1/x.exe",
+            RELEASES_PAGE
         ));
     }
 

@@ -3,6 +3,7 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use tauri::AppHandle;
 
 use crate::rclone_command;
 
@@ -65,7 +66,7 @@ pub struct RemoteEntry {
     kind: String,
 }
 
-pub(crate) async fn read_remote_entries() -> Result<Vec<RemoteEntry>, String> {
+pub(crate) async fn read_config() -> Result<Map<String, Value>, String> {
     let result = run(args(&["config", "dump"])).await?;
     if !result.success {
         return Err(clean_error(
@@ -73,11 +74,15 @@ pub(crate) async fn read_remote_entries() -> Result<Vec<RemoteEntry>, String> {
             "Couldn't read the rclone config.",
         ));
     }
-    let dump: Map<String, Value> = match result.stdout.trim() {
-        "" => Map::new(),
-        text => serde_json::from_str(text).map_err(|error| error.to_string())?,
-    };
-    let mut entries: Vec<RemoteEntry> = dump
+    match result.stdout.trim() {
+        "" => Ok(Map::new()),
+        text => serde_json::from_str(text).map_err(|error| error.to_string()),
+    }
+}
+
+pub(crate) async fn read_remote_entries() -> Result<Vec<RemoteEntry>, String> {
+    let mut entries: Vec<RemoteEntry> = read_config()
+        .await?
         .into_iter()
         .map(|(name, settings)| {
             let kind = settings
@@ -208,8 +213,13 @@ pub async fn get_remote_redacted(name: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub async fn delete_remote(name: String) -> Result<Vec<RemoteEntry>, String> {
+pub async fn delete_remote(app: AppHandle, name: String) -> Result<Vec<RemoteEntry>, String> {
     let remote = configured_remote(&name).await?;
+    if let Some(used) = crate::workers::use_of(&app, &remote) {
+        return Err(format!(
+            "{remote} is still {used}. Stop that first, then delete it."
+        ));
+    }
     let result = run(vec![
         "config".into(),
         "delete".into(),
@@ -354,6 +364,7 @@ pub fn open_rclone_config() -> Result<(), String> {
 #[cfg(windows)]
 fn terminal_command() -> Result<Command, String> {
     use std::os::windows::process::CommandExt;
+    use std::path::PathBuf;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let mut command = Command::new("cmd.exe");
     command
@@ -367,15 +378,27 @@ fn terminal_command() -> Result<Command, String> {
             "config",
         ])
         .creation_flags(CREATE_NO_WINDOW);
+    let program = PathBuf::from(crate::rclone::program());
+    if let Some(dir) = program.parent().filter(|dir| dir.is_absolute()) {
+        let mut path = dir.as_os_str().to_os_string();
+        path.push(";");
+        path.push(std::env::var_os("PATH").unwrap_or_default());
+        command.env("PATH", path);
+    }
     Ok(command)
 }
 
 #[cfg(target_os = "macos")]
 fn terminal_command() -> Result<Command, String> {
+    let program = crate::rclone::program();
+    let script = format!(
+        "tell application \"Terminal\" to do script \"'{}' config\"",
+        program.to_string_lossy()
+    );
     let mut command = Command::new("osascript");
     command.args([
         "-e",
-        "tell application \"Terminal\" to do script \"rclone config\"",
+        &script,
         "-e",
         "tell application \"Terminal\" to activate",
     ]);
@@ -404,10 +427,13 @@ fn terminal_command() -> Result<Command, String> {
         );
     };
     let mut command = Command::new(terminal);
-    command.args(*prefix).args([
-        "sh",
-        "-c",
-        "rclone config; printf '\\nPress Enter to close.'; read _",
-    ]);
+    command
+        .args(*prefix)
+        .args([
+            "sh",
+            "-c",
+            "\"$0\" config; printf '\\nPress Enter to close.'; read _",
+        ])
+        .arg(crate::rclone::program());
     Ok(command)
 }

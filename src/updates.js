@@ -270,7 +270,9 @@
 
   for (const target of [app, rclone]) {
     target.button.addEventListener("click", () => {
-      if (isBusy(target) || target.phase === "ready") {
+      if (target === rclone && window.RcloneSetup.isMissing()) {
+        window.RcloneSetup.open();
+      } else if (isBusy(target) || target.phase === "ready") {
         open(target);
       } else {
         void check(target);

@@ -1,7 +1,7 @@
 (() => {
   const { el, icon } = window.BrowseKit;
   const stack = document.getElementById("transfer-stack");
-  const ICONS = { success: "i-check", error: "i-alert", info: "i-info", running: "i-refresh" };
+  const ICONS = { success: "i-check", error: "i-alert", info: "i-info", running: "i-refresh", warning: "i-alert" };
   const DURATION_MS = 5000;
   const shown = new Map();
 
