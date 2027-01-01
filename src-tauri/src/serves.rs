@@ -128,7 +128,7 @@ fn find_protocol(id: &str) -> Result<&'static Protocol, String> {
         .ok_or_else(|| format!("Unknown share type \"{id}\"."))
 }
 
-fn check_login(protocol: &Protocol, user: &str, password: &str) -> Result<(), String> {
+fn check_login(protocol: &Protocol, [user, password]: [&str; 2]) -> Result<(), String> {
     if [user, password]
         .iter()
         .any(|text| text.len() > MAX_LOGIN || text.chars().any(char::is_control))
@@ -257,7 +257,7 @@ fn start(app: &AppHandle, remote: String, request: &ShareRequest) -> Result<Shar
         return Err("The folder can't contain \"..\".".to_string());
     }
     let user = request.user.trim();
-    check_login(protocol, user, &request.password)?;
+    check_login(protocol, [user, &request.password])?;
     let port = request.port;
     check_port(request.network, port)?;
     let target = format!("{remote}:{folder}");
@@ -357,14 +357,14 @@ mod tests {
     fn logins_are_complete_and_clean() {
         let webdav = find_protocol("webdav").unwrap();
         let sftp = find_protocol("sftp").unwrap();
-        assert!(check_login(webdav, "", "").is_ok());
-        assert!(check_login(sftp, "", "").is_err());
+        assert!(check_login(webdav, ["", ""]).is_ok());
+        assert!(check_login(sftp, ["", ""]).is_err());
         for protocol in [webdav, sftp] {
-            assert!(check_login(protocol, "me", "p w\"x").is_ok());
-            assert!(check_login(protocol, "me", "").is_err());
-            assert!(check_login(protocol, "", "secret").is_err());
-            assert!(check_login(protocol, "me", "a\nb").is_err());
-            assert!(check_login(protocol, "me", &"x".repeat(257)).is_err());
+            assert!(check_login(protocol, ["me", "p w\"x"]).is_ok());
+            assert!(check_login(protocol, ["me", ""]).is_err());
+            assert!(check_login(protocol, ["", "secret"]).is_err());
+            assert!(check_login(protocol, ["me", "a\nb"]).is_err());
+            assert!(check_login(protocol, ["me", &"x".repeat(257)]).is_err());
         }
         assert!(find_protocol("dlna").is_err());
     }
