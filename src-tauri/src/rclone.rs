@@ -145,8 +145,9 @@ fn unpack(archive: &Path, dest: &Path) -> Result<(), String> {
     let mut zip = zip::ZipArchive::new(file).map_err(|_| DAMAGED)?;
     let name = zip
         .file_names()
+        .filter_map(Result::ok)
         .find(|name| name.rsplit('/').next() == Some(FILE_NAME))
-        .map(str::to_string)
+        .map(|name| name.into_owned())
         .ok_or(DAMAGED)?;
     let mut entry = zip.by_name(&name).map_err(|_| DAMAGED)?;
     let mut file = fs::File::create(dest).map_err(updates::write_error)?;
